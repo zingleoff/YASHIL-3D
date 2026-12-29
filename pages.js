@@ -40,33 +40,30 @@ function backdrop(slug){
   return `<div class="wash" data-art="${slug}" aria-hidden="true" style="${vars}"></div>`
 }
 function portfolio(id,service){
-  const cases=service.projects.map((slug,i)=>{
+  const cases=service.projects.map(slug=>{
     const item=studies[slug]
     const destination='#/project/'+id+'/'+slug
     const [, , , ,night,day]=palettes[slug]
     return `<div class="case" style="--night:${night};--light:${day}">
-      <div class="case-nav"><a href="#${id}">← Home</a>
-      ${i===0?'<h1>'+service.title+' / Portfolio</h1>':'<div>'+service.title+' / Portfolio</div>'}</div>
       <a class="cover" href="${destination}" aria-label="View ${item.name}"><img width="1280" height="720" src="${item.wide}" alt="${item.name} demo artwork"></a>
-      <div class="summary"><small>0${i+1} / 0${service.projects.length}　 Demo project</small><h2>${item.name}</h2><p>${item.description}</p>
-      <a class="details" href="${destination}">View project →</a></div>
+      <div class="summary"><small>Demo project</small><h2>${item.name}</h2><p>${item.description}</p>
+      <a class="details" href="${destination}">View project</a></div>
     </div>`
   }).join('')
-  return service.projects.map(backdrop).join('')+cases
+  return '<h1 class="sr-only">'+service.title+' portfolio</h1>'+service.projects.map(backdrop).join('')+cases
 }
 function project(id,service,slug){
   const item=studies[slug]
-  const back=`<a class="details" href="#/portfolio/${id}">← ${service.title} portfolio</a>`
   const blocks=[
     {image:item.wide,alt:item.name+' landscape artwork'},
     notes[slug]&&{text:notes[slug]},
     item.film&&{film:item.film},
     {reel:item.reel,image:item.image,alt:item.name+' feed artwork'}
   ].filter(Boolean)
-  return backdrop(slug)+`<div class="breadcrumbs">${back}<a href="#intro">Home</a></div>
+  return backdrop(slug)+`
     <h1>${item.name}</h1><small>Demo project · ${service.format}</small>
     <p class="description">${item.description}</p>
-    <div class="gallery">${blocks.map(renderBlock).join('')}</div>${back}`
+    <div class="gallery">${blocks.map(renderBlock).join('')}</div>`
 }
 function renderBlock(block){
   if(block.text)return `<p>${block.text}</p>`

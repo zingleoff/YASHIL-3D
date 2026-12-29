@@ -10,11 +10,9 @@ const body=document.body
 const theme=$('#theme')
 const moon=theme.querySelector('.moon')
 const sun=theme.querySelector('.sun')
-const proofing=['cool','graphite'].includes(new URLSearchParams(location.search).get('proof'))
-body.classList.toggle('proof',proofing)
 let day=false,themeStart=null
 let progress=scrollY/innerHeight
-let prior=scrollY,manualAt=-1
+
 const small=matchMedia('(max-width: 900px), (max-aspect-ratio: 6/5)')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const status=$('output')
@@ -24,37 +22,48 @@ function notice(msg){
   clearTimeout(dismiss)
   dismiss=setTimeout(()=>status.textContent='',2600)
 }
-$('#lang').onclick=()=>notice('Preview in English · RU and TM pending')
 document.addEventListener('click',event=>{
   const policy=event.target.closest('[data-policy]')
   if(policy)notice(policy.textContent+' · document pending')
 })
-function fold(value){
-  body.classList.toggle('compact',value)
-  if(!small.matches)$('#menu').setAttribute('aria-expanded',String(!value))
+const lang=$('#lang')
+function showLanguages(open){
+  $('#languages').hidden=!open
+  lang.setAttribute('aria-expanded',String(open))
 }
+lang.onclick=()=>showLanguages($('#languages').hidden)
+for(const event of ['click','focusin']){
+  document.addEventListener(event,e=>{
+    if(!e.target.closest('.languages'))showLanguages(false)
+  })
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('#languages').hidden){
+    showLanguages(false)
+    lang.focus({preventScroll:true})
+  }
+})
+const menu=$('#menu')
 function closeMenu(){
   body.classList.remove('open')
-  $('#menu').setAttribute('aria-expanded','false')
+  menu.setAttribute('aria-expanded','false')
 }
-$('#menu').onclick=()=>{
-  if(small.matches){
-    $('#menu').setAttribute('aria-expanded',String(body.classList.toggle('open')))
-  }else{
-    fold(false)
-    manualAt=scrollY
+menu.onclick=()=>menu.setAttribute('aria-expanded',String(body.classList.toggle('open')))
+$('#navigation').addEventListener('click',()=>{closeMenu();if(small.matches)menu.focus({preventScroll:true})})
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#menu,#navigation'))closeMenu()
+})
+document.addEventListener('focusin',e=>{
+  if(body.classList.contains('open')&&!e.target.closest('#menu,#navigation'))closeMenu()
+})
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&body.classList.contains('open')){
+    closeMenu()
+    menu.focus({preventScroll:true})
   }
-}
-$('#navigation').addEventListener('click',closeMenu)
-window.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()})
-if(small.matches)closeMenu()
+})
 small.addEventListener('change',closeMenu)
 window.addEventListener('resize',resize)
-window.addEventListener('scroll',()=>{
-  if(scrollY<prior||scrollY<innerHeight*.45){fold(false);manualAt=-1}
-  else if(scrollY>prior&&scrollY-manualAt>90)fold(true)
-  prior=scrollY
-},{passive:true})
 theme.onclick=()=>{
   if(themeStart!==null)return
   themeStart=performance.now()
@@ -118,12 +127,35 @@ const logo=$('#logo')
 const home=$('#home')
 const inside=$('#inside')
 let washes=[],cases=[]
-let settleTimer,lastStop=0
+let settleTimer,lastStop=0,previousY=scrollY,dragging=false
+function cancelSettle(){clearTimeout(settleTimer)}
+window.addEventListener('pointerdown',()=>{dragging=true;cancelSettle()})
+for(const event of ['pointerup','pointercancel','blur']){
+  window.addEventListener(event,()=>{dragging=false})
+}
+window.addEventListener('wheel',cancelSettle,{passive:true})
+window.addEventListener('keydown',cancelSettle)
 // Let touch, keyboard and wheel scroll natively. Settle only after input pauses.
 window.addEventListener('scroll',()=>{
   clearTimeout(settleTimer)
-  if(!cases.length||reduced)return
   const y=scrollY
+  const direction=Math.sign(y-previousY)
+  previousY=y
+  if(reduced)return
+  if(!internal){
+    // Never pull back from a scene the visitor has just left.
+    if(dragging)return
+    const height=home.firstElementChild.offsetHeight
+    const target=Math.round(y/height)*height
+    const distance=(target-y)*direction
+    if(distance>2&&distance<height*.18&&target>=0&&target<home.offsetHeight){
+      settleTimer=setTimeout(()=>{
+        if(!internal&&scrollY===y)scrollTo({top:target,behavior:'smooth'})
+      },210)
+    }
+    return
+  }
+  if(!cases.length)return
   const exact=cases.findIndex(node=>Math.abs(node.offsetTop-y)<2)
   if(exact>=0){lastStop=exact;return}
   settleTimer=setTimeout(()=>{
@@ -137,7 +169,6 @@ window.addEventListener('scroll',()=>{
 },{passive:true})
 let internal=false
 let orderOpen=false
-let previousPortfolio=''
 history.scrollRestoration='manual'
 function showRoute(restore){
   const hash=location.hash
@@ -148,21 +179,25 @@ function showRoute(restore){
   $('#order').hidden=orderOpen
   body.classList.toggle('internal',internal)
   closeMenu()
-  fold(false)
-  manualAt=-1
+
   home.hidden=internal
   inside.hidden=!internal
   clearTimeout(settleTimer)
   inside.innerHTML=content
   washes=[...inside.querySelectorAll('.wash')]
+  if(washes.length){
+    const tones=washes.map(({style})=>
+      'color-mix(in oklab,'+style.getPropertyValue('--c0')+','+style.getPropertyValue('--c2')+' var(--day))')
+    body.style.setProperty('--nav-tone',tones.reduce((base,tone,i)=>
+      'color-mix(in srgb,'+base+','+tone+' var(--scene-'+i+',0%))'))
+  }
   cases=[...inside.querySelectorAll('.case')]
   body.classList.toggle('showcase',!!washes.length)
   body.classList.toggle('portfolio',!!cases.length)
   lastStop=0
-  showAtmosphere(!washes.length)
+  showAtmosphere(!washes.length,!internal||orderOpen)
   if(orderOpen){
     attachOrder(inside.querySelector('form'))
-    $('#back').onclick=()=>history.state?.fromSite?history.back():go('#intro')
   }
   document.title=internal?'YASHIL — '+inside.querySelector('h1').textContent:'YASHIL — Creative studio'
   let target=restore
@@ -178,15 +213,12 @@ function showRoute(restore){
   scrollTo({top:target??0,behavior:'instant'})
   const stop=cases.findIndex(node=>Math.abs(node.offsetTop-scrollY)<2)
   if(stop>=0)lastStop=stop
-  prior=scrollY
+
 }
 function go(hash){
-  const listY=location.hash.startsWith('#/portfolio/')?scrollY:history.state?.listY
   history.replaceState({...history.state,y:scrollY},'')
-  if(location.hash.startsWith('#/portfolio/'))previousPortfolio=location.hash
-  const returning=location.hash.startsWith('#/project/')&&hash===previousPortfolio
-  history.pushState({listY,fromSite:true},'',hash)
-  showRoute(returning?listY:undefined)
+  history.pushState({},'',hash)
+  showRoute()
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('a[href^="#"]')
@@ -251,9 +283,18 @@ function tick(ms){
     }
     const ink=smooth(light,.23,.74)
     body.style.setProperty('--day',ink*100+'%')
-    if(proofing||washes.length){
+    // Match the atmosphere's linear time coordinate, including on the return trip.
+    const sky=smooth(light,.12,.88)
+    // A single dark contour carries the glyph silhouette while its fill crosses
+    // the sky luminance. No polarity switch or clipping across individual letters.
+    const homeInk=smooth(sky,.33,.82)
+    const dusk=smooth(sky,.2,.47)*(1-smooth(sky,.65,.85))
+    body.style.setProperty('--home-sky',sky*100+'%')
+    body.style.setProperty('--home-ink',homeInk*100+'%')
+    body.style.setProperty('--keyline',dusk*1.95+'px')
+    body.style.setProperty('--halo',dusk)
+    if(washes.length){
       const edge=smooth(light,.31,.45)*(1-smooth(light,.55,.69))
-      body.style.setProperty('--sweep',(-5+110*smooth(light,.43,.54))+'%')
       body.style.setProperty('--edge',edge+'px')
       body.style.setProperty('--outline',light<.49?'#000':'#fff')
     }
@@ -264,18 +305,21 @@ function tick(ms){
     const fraction=orderOpen?(small.matches?.26:Math.min(.86,camera.aspect*.49)):
       (small.matches?Math.min(.21,camera.aspect*.31):.36)
     actor.scale.setScalar(fraction)
-    actor.rotation.set(0,-.45,0)
+    actor.rotation.set(0,orderOpen ? (small.matches ? -.08 : .46) : -.45,0)
     const centerY=small.matches
       ? Math.max(.18,80/innerHeight+fraction*.32)-scrollY/innerHeight
-      : orderOpen ? .6+Math.min(.06,Math.max(0,camera.aspect-1.75)*.1) : .5
-    let innerX=small.matches?.86:orderOpen?.17:.905
+      : orderOpen ? .635+Math.min(.04,Math.max(0,camera.aspect-1.75)*.08) : .5
+    let innerX=small.matches?.86:orderOpen?.195:.905
     let framedY=centerY
     if(washes.length){
       body.classList.toggle('paper-ink',light>.49)
       if(cases.length){
         // Crossfade the full viewport behind the content, independent of wheel speed.
         washes.forEach((wash,i)=>{
-          if(i)wash.style.opacity=smooth(scrollY,cases[i-1].offsetTop+cases[i-1].offsetHeight*.18,cases[i].offsetTop-cases[i-1].offsetHeight*.18)
+          if(!i)return
+          const mix=smooth(scrollY,cases[i-1].offsetTop+cases[i-1].offsetHeight*.18,cases[i].offsetTop-cases[i-1].offsetHeight*.18)
+          wash.style.opacity=mix
+          body.style.setProperty('--scene-'+i,mix*100+'%')
         })
         actor.scale.setScalar(Math.min(.27,camera.aspect*.32))
         const slot=small.matches?.84:.805
@@ -288,7 +332,7 @@ function tick(ms){
       }
     }
     studio({progress:1,light,actor,centerX:innerX,centerY:framedY,lift:0})
-    logo.style.transform='translateY(calc('+(small.matches?32:innerHeight*.06)+'px - 50%)) scale('+(small.matches?.44:.36)+')'
+    logo.style.transform='translateY(calc('+(small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57))+'px - 50%)) scale('+(small.matches?.44:.36)+')'
     reveal(logo,1)
     renderer.render(scene,camera)
     return
@@ -313,7 +357,7 @@ function tick(ms){
   studio({progress:track,light,actor,centerX,centerY,lift})
   const logoProgress=smooth(dock,0,.74)
   const top=mobile?17:50
-  const resting=small.matches?32:innerHeight*.06
+  const resting=small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57)
   logo.style.transform='translateY(calc('+(top*(1-logoProgress))+'vh + '+resting*logoProgress+'px - 50%)) scale('+(1-(mobile?.56:.64)*logoProgress)+')'
   reveal(logo,enter)
   const introExit=smooth(dock,0,.205)

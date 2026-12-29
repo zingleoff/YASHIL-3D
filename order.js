@@ -3,17 +3,20 @@ export function orderPage(services){
     `<label class="choice"><input type="checkbox" name="service" value="${id}">${service.title}</label>`
   ).join('')
   return `<div class="order-layout">
-    <div><button id="back">← Back</button><h1>Order</h1></div>
+    <div><h1>Order</h1></div>
     <form autocomplete="off" novalidate>
-      <label>Name (required)<input name="name" required autocomplete="off"></label>
-      <label>Company / activity (optional)<input name="company"></label>
-      <fieldset class="contacts">
-        <legend>Provide at least one contact method</legend>
-        <label>Phone / Telegram<input type="text" name="contact"></label>
-        <label>Email<input type="email" name="email"></label>
+      <fieldset class="identity">
+        <legend>Your details</legend>
+        <label>Name <small>(required)</small><input name="name" placeholder="Your name" required autocomplete="off"></label>
+        <label>Company / activity <small>(optional)</small><input name="company" placeholder="Company or field of work"></label>
       </fieldset>
-      <fieldset class="choices"><legend>Services · choose one or more</legend>${choices}</fieldset>
-      <label class="wide">Request or wishes (optional)<textarea name="request" rows="3"></textarea></label>
+      <fieldset class="contacts">
+        <legend>Contact <small>At least one contact method is required</small></legend>
+        <label>Phone / Telegram<input type="text" name="contact" placeholder="Phone number or @username"></label>
+        <label>Email<input type="email" name="email" placeholder="you@example.com"></label>
+      </fieldset>
+      <fieldset class="choices"><legend>Services <small>Choose one or more</small></legend>${choices}</fieldset>
+      <label class="wide"><strong>Request or wishes</strong> <small>Optional</small><textarea name="request" rows="3" placeholder="What would you like us to create? Include any timing or preferences."></textarea></label>
       <div class="consent wide">
         <input id="consent" type="checkbox" name="consent" required>
         <div><label for="consent">I agree to the </label><button type="button" data-policy>Privacy policy</button>
@@ -26,7 +29,7 @@ export function orderPage(services){
 }
 export function attachOrder(form){
   const fields=form.elements
-  const feedback=form.querySelector('small')
+  const feedback=form.querySelector('[role=status]')
   const submit=form.querySelector('[type=submit]')
   function validate(){
     const email=fields.email

@@ -23,11 +23,10 @@ export function resize(){
 resize()
 // A single full-viewport atmospheric pass. Light pools follow the same
 // projected subject position and day phase as the character's key and rim.
-// Local review only. No query parameter keeps the existing atmosphere.
-const proof=new URLSearchParams(location.search).get('proof')
+// The homepage alone uses the graphite palette. Internal routes retain their own background.
 const atmosphere=new T.ShaderMaterial({
   depthWrite:false,depthTest:false,
-  uniforms:{proof:{value:proof==='cool'?1:proof==='graphite'?2:0},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
+  uniforms:{homepage:{value:1},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
   vertexShader:`
     varying vec2 coord;
     void main(){coord=uv; gl_Position=vec4(position.xy,1.,1.);}
@@ -35,7 +34,7 @@ const atmosphere=new T.ShaderMaterial({
   fragmentShader:`
     varying vec2 coord;
     uniform vec2 focus;
-    uniform float proof,daylight,travel,aspect;
+    uniform float homepage,daylight,travel,aspect;
     float pool(vec2 p,vec2 origin,vec2 spread,float tilt){
       vec2 d=p-origin;
       d.x+=tilt*d.y;
@@ -64,12 +63,14 @@ const atmosphere=new T.ShaderMaterial({
       pale-=vec3(.247,.246,.243)*pool(p,vec2(.13,.5),vec2(.25,.23),-.32)*(1.-t);
       vec3 color=mix(dark,pale,daylight);
       color+=vec3(.041,.045,.009)*sin(3.14159*daylight)*bloom;
-      if(proof>0.){
-        bool cool=proof<1.5;
-        vec3 base=mix(cool?vec3(16,23,34):vec3(20,21,24),cool?vec3(238,244,250):vec3(244,244,245),daylight);
-        vec3 mid=mix(cool?vec3(38,55,76):vec3(50,53,60),cool?vec3(211,229,244):vec3(225,226,229),daylight);
-        vec3 spot=mix(cool?vec3(75,97,124):vec3(89,94,105),cool?vec3(159,186,214):vec3(178,182,190),daylight);
+      if(homepage>0.){
+        vec3 base=mix(vec3(12.),vec3(244,244,245),daylight);
+        vec3 mid=mix(vec3(32.),vec3(225,226,229),daylight);
+        vec3 spot=mix(vec3(64.),vec3(178,182,190),daylight);
         color=mix(mix(base,mid,clamp(haze+.52*bounce,0.,1.)),spot,clamp(bloom+.37*mist,0.,1.))/255.;
+        // The same brief sunset envelope drives the rim in linear light.
+        float sunset=pow(4.*daylight*(1.-daylight),2.);
+        color+=vec3(.135,.012,-.094)*sunset*(.42+.38*bloom+.2*haze);
       }
       // Sub-LSB dither prevents contouring across the long color falloff.
       color+=(fract(dot(gl_FragCoord.xy,vec2(.75487766,.56984029)))-.5)/255.;
@@ -80,7 +81,10 @@ const air=new T.Mesh(new T.PlaneGeometry(2,2),atmosphere)
 air.frustumCulled=false
 air.renderOrder=-100
 scene.add(air)
-export function showAtmosphere(visible){air.visible=visible}
+export function showAtmosphere(visible,homepage){
+  air.visible=visible
+  atmosphere.uniforms.homepage.value=homepage?1:0
+}
 const hemi=new T.HemisphereLight(0xfffdf4,0x948878,.48)
 const key=new T.DirectionalLight(0xfff5df,2.4)
 key.castShadow=true
@@ -94,6 +98,25 @@ rim.position.set(-2,6,-3)
 rim.target.position.set(0,1,0)
 scene.add(hemi,key,key.target,rim,rim.target)
 const anchor=new T.Vector3()
+const projectedKey=new T.Vector3()
+const mediaStyle=document.querySelector('#home').style
+function lightMedia(daylight,keyPower){
+  // Screen Y runs down. Cast away from the projected key, highlight toward it.
+  const source=projectedKey.copy(key.position).project(camera)
+  const x=source.x*camera.aspect,y=source.y
+  const reach=Math.min(34,innerWidth*.022,innerHeight*.043)
+  const spread=reach*(.94+.14*daylight)/Math.hypot(x,y,.18)
+  // Reserve the deep dusk dip for the 3D key. Keep the plane shadow readable.
+  const strength=(.9*keyPower+.1*key.intensity)/2.56
+  const sunset=(4*daylight*(1-daylight))**2
+  mediaStyle.setProperty('--cast',(-x*spread).toFixed(2)+'px '+(y*spread).toFixed(2)+'px')
+  mediaStyle.setProperty('--softness',(4.3-.65*sunset).toFixed(3)+'vmin')
+  mediaStyle.setProperty('--shade',(strength*(.72-.37*daylight)).toFixed(3))
+  mediaStyle.setProperty('--bearing',Math.atan2(x,y).toFixed(3)+'rad')
+  mediaStyle.setProperty('--glint',key.color.getStyle())
+  mediaStyle.setProperty('--shine',(.34+.37*strength+.14*sunset).toFixed(3))
+}
+
 const amber=new T.Color(0xffdeac),neutral=new T.Color(0xfff6e8)
 export function studio({progress,light,actor,centerX,centerY,lift}){
   camera.position.set(.22*Math.sin(progress*2),1.68+.21*progress,8-.21*Math.sin(progress*1.57)-.36*lift)
@@ -111,6 +134,10 @@ export function studio({progress,light,actor,centerX,centerY,lift}){
   sky.daylight.value=blend
   sky.travel.value=Math.min(progress,1)
   rim.color.setRGB(.90+.07*blend,1,.69+.16*blend)
+  if(sky.homepage.value){
+    const sunset=(4*blend*(1-blend))**2
+    rim.color.setRGB(1-.03*blend,1-.21*sunset,1-.15*blend-.36*sunset)
+  }
   rim.position.x=anchor.x+2.25
   hemi.color.setRGB(.91+.06*blend,.96,.96)
   rim.target.position.x=anchor.x
@@ -118,7 +145,9 @@ export function studio({progress,light,actor,centerX,centerY,lift}){
   key.position.set(1.95-4.1*light,3.8-1.6*twilight,3.1)
   key.target.position.set(anchor.x,1.52,0)
   key.color.lerpColors(neutral,amber,twilight)
-  key.intensity=(2.05+light*.51)*(1-.7*twilight)
+  const keyPower=2.05+light*.51
+  key.intensity=keyPower*(1-.7*twilight)
+  if(sky.homepage.value)lightMedia(light,keyPower)
   hemi.intensity=.39+light*.65+.16*twilight
   scene.environmentIntensity=.22+light*.18
   rim.intensity=108-light*45

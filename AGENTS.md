@@ -2,11 +2,16 @@
 
 This repository is a public, non-commercial design preview. Orders are demo-only and no personal data is sent or collected. Keep the agreed UX, existing user-owned scene and licensed demo media; never publish private input images, credentials, Figma access links, private briefs, local paths, or unrelated files. The temporary GLB is for prototype review, not approved for commercial use. Keep the original local reference files untracked.
 
-## Git and preview publication
+## Git and preview publication — owner's latest instruction (29 December 2026)
 
-The owner authorized automatic publication of completed, verified YASHIL frontend passes to the project's `main` branch at `https://github.com/zingleoff/YASHIL-3D.git`. The initial deployment is coordinated by the owner/assistant; do not interleave with an unfinished first deployment. After initial setup:
+**Do not commit, push, publish, or otherwise upload changes to GitHub unless the owner explicitly requests publication for that particular reviewed revision.** This supersedes the earlier automatic push permission. Normal development and verification are local only. Do not treat completion or approval of a visual experiment as approval to push.
 
-- For each requested and completed stage, inspect Git status and diff. Test relevant browser behavior and run `npm run build -- --base /YASHIL-3D/`. Do not push an incomplete or failed stage.
-- Stage only the intended reviewed code/media; preserve ignore rules and do not stage secrets or private source material. Commit with a descriptive message and push to the configured origin main. Do not force push or rewrite history, change repository visibility, publish to another destination, or expose private data.
-- GitHub Actions builds and deploys main automatically to `https://zingleoff.github.io/YASHIL-3D/`. Check the run result and confirm the preview is reachable. A push alone is not deployment.
-- Keep the stage's local Markdown brief current; do not publish internal drafts or private Figma links. Preserve a clear record of what is approved vs experimental. No backend, paid credits or real submissions unless separately authorized.
+When the owner explicitly authorizes publication:
+- Inspect Git status and diff. Test relevant browser behavior and run npm run build -- --base /YASHIL-3D/. Do not upload an incomplete or failed stage.
+- Stage only intended reviewed code/media; preserve ignore rules; never stage secrets or private source material. Commit with a descriptive message and push to configured origin main at https://github.com/zingleoff/YASHIL-3D.git. No force push or rewrite history, repo visibility changes, other destinations, or private-data exposure.
+- GitHub Actions already builds and deploys a push to main automatically to https://zingleoff.github.io/YASHIL-3D/. Keep the existing workflow; verify the run and preview. No push means no change to the public site.
+- Keep the stage's local Markdown brief current; do not publish internal drafts or private Figma links. Clearly record approved vs experimental. No backend, paid credits or real submissions unless separately authorized.
+
+## Small visual changes
+
+Conserve the owner's Codex usage. For a small visual change, make a focused diff, one targeted browser/control check and one build if needed. Do not repeatedly inspect many screenshots or sweep unrelated routes. Expand tests for substantive logic changes, accessibility failures or real regressions, not for each small cosmetic iteration. Stop for owner review after a useful check.
