@@ -119,6 +119,7 @@ async function loadActor(){
 loadActor().finally(()=>{loading=false})
 const smooth=T.MathUtils.smoothstep
 const articles=[...document.querySelectorAll('#home h1,#home article')]
+const mapFrame=$('#contacts iframe')
 const contactLinks=[...document.querySelectorAll('#contacts>div')]
 const media=document.querySelectorAll('#home figure')
 const movie=$('#film video')
@@ -168,12 +169,16 @@ window.addEventListener('scroll',()=>{
   },155)
 },{passive:true})
 let internal=false
+let aboutOpen=false
 let orderOpen=false
 history.scrollRestoration='manual'
 function showRoute(restore){
+  if(location.hash==='#about')history.replaceState(history.state,'','#/about')
   const hash=location.hash
   const content=renderPage(hash)
   internal=!!content
+  aboutOpen=hash==='#/about'
+  body.classList.toggle('about-page',aboutOpen)
   orderOpen=hash==='#/order'
   body.classList.toggle('ordering',orderOpen)
   $('#order').hidden=orderOpen
@@ -195,7 +200,7 @@ function showRoute(restore){
   body.classList.toggle('showcase',!!washes.length)
   body.classList.toggle('portfolio',!!cases.length)
   lastStop=0
-  showAtmosphere(!washes.length,!internal||orderOpen)
+  showAtmosphere(!washes.length,!internal||orderOpen||aboutOpen)
   if(orderOpen){
     attachOrder(inside.querySelector('form'))
   }
@@ -204,7 +209,7 @@ function showRoute(restore){
   if(!internal){
     const section=[...home.children].find(n=>'#'+n.id===hash)||home.firstElementChild
     target??=section.offsetTop
-    progress=target/innerHeight
+    progress=target/home.firstElementChild.offsetHeight
   }else{
     movie.pause()
     filmVisible=false
@@ -248,20 +253,19 @@ function tick(ms){
   clock.update(ms)
   const dt=Math.min(.1,clock.getDelta())
   const time=ms/1000
-  const amount=T.MathUtils.clamp(scrollY/innerHeight,0,6)
+  const amount=internal?0:T.MathUtils.clamp(scrollY/home.firstElementChild.offsetHeight,0,home.childElementCount-1)
   // Native input is always authoritative. Two short holds let each layout settle.
   progress=reduced?amount:T.MathUtils.damp(progress,amount,13,dt)
   const dock=smooth(progress,.015,.9)
   const swap=smooth(progress,1.1,1.97)
   const ads=smooth(progress,2.1,2.94)
   const ai=smooth(progress,3.1,3.94)
-  const about=smooth(progress,4.1,4.95)
-  const contacts=smooth(progress,5.08,5.92)
-  const track=dock+swap+ads+ai+about+contacts
-  const shift=dock-2*swap+2*ads-2*ai+about
+  const contacts=smooth(progress,4.1,4.95)
+  const track=dock+swap+ads+ai+contacts
+  const shift=dock-2*swap+2*ads-2*ai+contacts
   const lift=reduced?0:Math.sin(Math.PI*dock)**2
   const mobile=small.matches&&innerHeight>innerWidth*.65
-  const centerX=.5+(mobile?.232:.292)*shift+.024*lift-(mobile?.232*(about-contacts):0)
+  const centerX=.5+(mobile?.232:.292)*shift+.024*lift-(mobile?.232*contacts:0)
   const centerY=mobile?.465-.145*dock-.023*lift:.505+.005*dock-.078*lift
   const elapsed=themeStart===null?0:Math.max(0,ms-themeStart)
   const duration=reduced?180:2100
@@ -331,7 +335,15 @@ function tick(ms){
         framedY=Math.max(small.matches?Math.min(.5,165/innerHeight):.33,.22)-scrollY/innerHeight
       }
     }
-    studio({progress:1,light,actor,centerX:innerX,centerY:framedY,lift:0})
+    if(aboutOpen){
+      // Original landing scene at progress 5, after the AI transition.
+      actor.scale.setScalar(mobile?Math.min(.66,camera.aspect*1.25)*.56:Math.min(1.12,camera.aspect*.625)*.875)
+      actor.rotation.set(0,reduced?0:.025*Math.sin(time*.7),0)
+      mixer?.update(reduced?0:dt)
+      studio({home:true,progress:5,light,actor,centerX:mobile?.268:.5,centerY:mobile?.32:.51,lift:0})
+    }else{
+      studio({progress:1,light,actor,centerX:innerX,centerY:framedY,lift:0})
+    }
     logo.style.transform='translateY(calc('+(small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57))+'px - 50%)) scale('+(small.matches?.44:.36)+')'
     reveal(logo,1)
     renderer.render(scene,camera)
@@ -340,8 +352,8 @@ function tick(ms){
   const enter=amount>.015||reduced?1:loading?0:smooth(time-ready,.18,.84)
   const current=Math.round(progress)
   if(mixer&&current!==stage){
-    const from=actions[stage],to=actions[current]
-    if(to&&to!==from){
+    const from=actions[stage]||actions[0],to=actions[current]||actions[0]
+    if(to&&(stage<0||to!==from)){
       from?.fadeOut(.42)
       to.reset().fadeIn(.42).play()
     }
@@ -352,9 +364,9 @@ function tick(ms){
   actor.rotation.z=-.095*lift
   const revealScale=reduced||amount>.01?1:.94+.06*smooth(time-ready,0,.5)
   const scale=mobile?Math.min(.66,camera.aspect*1.25)*(1-.44*dock):
-    Math.min(1.12,camera.aspect*.625)*(1-.125*dock-.08*swap+.055*ads-.055*ai+.08*about)
+    Math.min(1.12,camera.aspect*.625)*(1-.125*dock-.08*swap+.055*ads-.055*ai+.08*contacts)
   actor.scale.setScalar(revealScale*scale)
-  studio({progress:track,light,actor,centerX,centerY,lift})
+  studio({home:true,progress:track,light,actor,centerX,centerY,lift})
   const logoProgress=smooth(dock,0,.74)
   const top=mobile?17:50
   const resting=small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57)
@@ -367,10 +379,11 @@ function tick(ms){
   const arrive=t=>smooth(t,.46,.88)
   const leave=t=>1-smooth(t,.06,.47)
   const alphas=[enter*(1-introExit),smmEntry*(1-smmExit),filmEntry*leave(ads),
-    arrive(ads)*leave(ai),arrive(ai)*leave(about),arrive(about)*leave(contacts),arrive(contacts)]
+    arrive(ads)*leave(ai),arrive(ai)*leave(contacts),arrive(contacts)]
   const transforms=[introExit*2.7,-(1-smmEntry)*5-smmExit*3,(1-filmEntry)*3,
-    -4*(1-ads),4*(1-ai),-4*(1-about),-3*(1-contacts)]
-  contactLinks.forEach(link=>reveal(link,alphas[6]))
+    -4*(1-ads),4*(1-ai),-3*(1-contacts)]
+  if(contacts>.2&&!mapFrame.hasAttribute('src'))mapFrame.src=mapFrame.dataset.src
+  contactLinks.forEach(link=>reveal(link,alphas.at(-1)))
   articles.forEach((node,i)=>{
     reveal(node,alphas[i])
     node.style.translate=reduced?'none':transforms[i]+'vw '+(i===1?6*(1-smmEntry):0)+'vh'
@@ -379,12 +392,12 @@ function tick(ms){
   const poster=smooth(dock,.29,.97)*(1-smooth(swap,0,.34))
   const video=smooth(swap,.72,1)*(1-smooth(ads,0,.26))
   const portions=[poster,video,smooth(ads,.68,1)*(1-smooth(ai,0,.28)),
-    smooth(ai,.72,1)*(1-smooth(about,.05,.38)),arrive(about)*leave(contacts)]
+    smooth(ai,.72,1)*(1-smooth(contacts,.05,.38))]
   media.forEach((slot,i)=>{
     const portion=portions[i]
     reveal(slot,smooth(portion,0,.55))
     const distance=reduced?0:(1-portion)*(mobile?.48:1)
-    if(i===0||i===2||i===4){
+    if(i===0||i===2){
       slot.style.transform='perspective(1000px) translate3d('+(-10*distance)+'vw,'+
         (18*distance)+'vh,'+(-310*distance)+'px) rotateX('+(37*distance)+
         'deg) rotateY('+(-17*distance)+'deg) rotateZ('+(-9*distance)+'deg)'

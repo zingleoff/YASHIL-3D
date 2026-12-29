@@ -42,10 +42,12 @@ function backdrop(slug){
 function portfolio(id,service){
   const cases=service.projects.map(slug=>{
     const item=studies[slug]
+    const preview=id==='film'?`<img width="1280" height="720" src="${item.wide}" alt="">`:
+      `<video muted playsinline preload="auto" aria-hidden="true" src="${item.reel}#t=0.1"></video>`
     const destination='#/project/'+id+'/'+slug
     const [, , , ,night,day]=palettes[slug]
     return `<div class="case" style="--night:${night};--light:${day}">
-      <a class="cover" href="${destination}" aria-label="View ${item.name}"><img width="1280" height="720" src="${item.wide}" alt="${item.name} demo artwork"></a>
+      <a class="cover" href="${destination}" aria-label="View ${item.name}">${preview}</a>
       <div class="summary"><small>Demo project</small><h2>${item.name}</h2><p>${item.description}</p>
       <a class="details" href="${destination}">View project</a></div>
     </div>`
@@ -55,10 +57,9 @@ function portfolio(id,service){
 function project(id,service,slug){
   const item=studies[slug]
   const blocks=[
-    {image:item.wide,alt:item.name+' landscape artwork'},
+    {reel:item.reel,image:item.image,wide:item.wide,alt:item.name},
     notes[slug]&&{text:notes[slug]},
-    item.film&&{film:item.film},
-    {reel:item.reel,image:item.image,alt:item.name+' feed artwork'}
+    item.film&&{film:item.film}
   ].filter(Boolean)
   return backdrop(slug)+`
     <h1>${item.name}</h1><small>Demo project · ${service.format}</small>
@@ -68,10 +69,17 @@ function project(id,service,slug){
 function renderBlock(block){
   if(block.text)return `<p>${block.text}</p>`
   if(block.film)return `<video controls muted playsinline preload="auto" src="${block.film}" aria-label="Landscape film"></video>`
-  const image=`<img src="${block.image}" alt="${block.alt}">`
-  return block.reel?`<div class="formats"><video controls muted playsinline preload="auto" src="${block.reel}" aria-label="Vertical reel"></video>${image}</div>`:image
+  if(block.reel)return `<div class="formats">
+    <video controls muted playsinline preload="auto" src="${block.reel}" aria-label="Vertical reel"></video>
+    <div class="stills"><img src="${block.image}" alt="${block.alt} feed artwork"><img src="${block.wide}" alt="${block.alt} landscape artwork"></div>
+  </div>`
+  return `<img src="${block.image}" alt="${block.alt}">`
 }
 export function renderPage(hash){
+  if(hash==='#/about')return `<div class="studio-info">
+    <article><h1>About the <br>studio</h1><p>YASHIL brings social media, film, targeted ads and AI into one creative studio.</p></article>
+    <figure><img src="${irisWide}" alt="Studio visual study — Iris"></figure>
+  </div>`
   if(hash==='#/order')return orderPage(services)
   const [,type,id,slug]=hash.split('/')
   if(!Object.hasOwn(services,id))return ''

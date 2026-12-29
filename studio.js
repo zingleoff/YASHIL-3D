@@ -26,7 +26,7 @@ resize()
 // The homepage alone uses the graphite palette. Internal routes retain their own background.
 const atmosphere=new T.ShaderMaterial({
   depthWrite:false,depthTest:false,
-  uniforms:{homepage:{value:1},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
+  uniforms:{edgePhase:{value:-1},homepage:{value:1},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
   vertexShader:`
     varying vec2 coord;
     void main(){coord=uv; gl_Position=vec4(position.xy,1.,1.);}
@@ -34,7 +34,12 @@ const atmosphere=new T.ShaderMaterial({
   fragmentShader:`
     varying vec2 coord;
     uniform vec2 focus;
-    uniform float homepage,daylight,travel,aspect;
+    uniform float edgePhase,homepage,daylight,travel,aspect;
+    // Round dots and tapered groups of short strokes, in viewport-height units.
+    float mark(vec2 d,float halfLength,float radius,float aa){
+      d.x-=clamp(d.x,-halfLength,halfLength);
+      return 1.-smoothstep(radius-aa,radius+aa,length(d));
+    }
     float pool(vec2 p,vec2 origin,vec2 spread,float tilt){
       vec2 d=p-origin;
       d.x+=tilt*d.y;
@@ -68,6 +73,56 @@ const atmosphere=new T.ShaderMaterial({
         vec3 mid=mix(vec3(32.),vec3(225,226,229),daylight);
         vec3 spot=mix(vec3(64.),vec3(178,182,190),daylight);
         color=mix(mix(base,mid,clamp(haze+.52*bounce,0.,1.)),spot,clamp(bloom+.37*mist,0.,1.))/255.;
+        if(edgePhase>=0.){
+          bool left=p.x<.5;
+          float drift=sin(edgePhase*.85);
+          vec2 anchor=left?vec2(.078,.223+.022*drift):vec2(.935,.705-.032*drift);
+          vec2 d=(p-anchor)*vec2(aspect,1.);
+          float aa=.72*fwidth(d.y);
+          float weight=mix(.48,1.,smoothstep(.55,1.35,aspect));
+          float gain=mix(1.,-.74,daylight)*weight;
+          // Four asymmetric accents, well outside the central lettering.
+          bool upper=p.y>.5;
+          vec2 extra=left?(upper?vec2(.204,.788):vec2(.385,.135)):
+                          (upper?vec2(.662,.842):vec2(.838,.254));
+          vec2 q=(p-extra)*vec2(aspect,1.);
+          q.y+=.014*drift*(left?1.:-1.);
+          if(abs(q.x)<.13 && abs(q.y)<.085){
+            q=upper?mat2(.8,.6,-.6,.8)*q:mat2(.94,-.342,.342,.94)*q;
+            if(!left)q.x=-q.x;
+            float bits=mark(q,.014,.001,aa)+.82*mark(q-vec2(.036,.012),0.,.0026,aa)
+                       +.68*mark(q+vec2(.059,.021),0.,.0019,aa);
+            if(left==upper){
+              float arc=abs(length(q-vec2(-.024,.027))-.011);
+              bits+=.62*(1.-smoothstep(.0008-aa,.0008+aa,arc))*smoothstep(.021,.034,q.y);
+              bits+=.5*mark(q-vec2(.078,-.01),.006,.0009,aa);
+            }else{
+              bits+=.58*mark(q-vec2(.017,-.008),.006,.0008,aa)
+                    +.76*mark(q+vec2(.033,-.027),0.,.0024,aa);
+            }
+            color+=vec3(.31*gain*bits);
+          }
+          if(abs(d.x)<.28 && abs(d.y)<.22){
+            vec2 u=mat2(.866,-.5,.5,.866)*d;
+            float veil=pool(u,vec2(0.),vec2(.126,.057),0.);
+            color+=vec3(.059*gain*veil*(.75+.25*haze));
+            if(abs(u.x)<.15 && abs(u.y)<.09){
+              float dust=left?
+                mark(u-vec2(-.071,.024),0.,.002,aa)+
+                .65*mark(u-vec2(.052,-.026),0.,.0016,aa)+
+                .45*mark(u-vec2(.109,.041),0.,.0023,aa)+
+                .72*mark(u,.024,.00068,aa)+
+                .4*mark(u-vec2(-.048,-.013),.008,.00075,aa):
+                mark(u-vec2(.034,.009),0.,.0022,aa)+
+                .52*mark(u-vec2(-.081,-.034),0.,.0017,aa)+
+                .68*mark(u-vec2(-.098,.023),0.,.0013,aa)+
+                .56*mark(u-vec2(-.035,.009),.016,.0008,aa)+
+                .4*mark(u-vec2(.067,-.042),.009,.0007,aa);
+              float fade=1.-smoothstep(.12,.148,length(u));
+              color+=vec3(.32*gain*dust*fade*(1.-smoothstep(.05,.08,abs(u.y))));
+            }
+          }
+        }
         // The same brief sunset envelope drives the rim in linear light.
         float sunset=pow(4.*daylight*(1.-daylight),2.);
         color+=vec3(.135,.012,-.094)*sunset*(.42+.38*bloom+.2*haze);
@@ -118,7 +173,8 @@ function lightMedia(daylight,keyPower){
 }
 
 const amber=new T.Color(0xffdeac),neutral=new T.Color(0xfff6e8)
-export function studio({progress,light,actor,centerX,centerY,lift}){
+const stillEdges=matchMedia("(prefers-reduced-motion: reduce)")
+export function studio({home=false,progress,light,actor,centerX,centerY,lift}){
   camera.position.set(.22*Math.sin(progress*2),1.68+.21*progress,8-.21*Math.sin(progress*1.57)-.36*lift)
   camera.lookAt(0,1.56,0)
   camera.updateMatrixWorld()
@@ -129,6 +185,7 @@ export function studio({progress,light,actor,centerX,centerY,lift}){
   actor.position.set(anchor.x,anchor.y-1.525*actor.scale.y,depth)
   const blend=T.MathUtils.smoothstep(light,.12,.88)
   const sky=atmosphere.uniforms
+  sky.edgePhase.value=home?(stillEdges.matches?0:progress):-1
   sky.focus.value.set(centerX,1-centerY)
   sky.aspect.value=camera.aspect
   sky.daylight.value=blend
