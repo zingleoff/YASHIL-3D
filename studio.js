@@ -1,3 +1,4 @@
+import {contactCity} from './contacts-city.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 
@@ -17,7 +18,7 @@ scene.add(camera)
 export function resize(){
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(1.35,devicePixelRatio))
+  renderer.setPixelRatio(Math.min(matchMedia('(pointer:coarse)').matches?1.2:1.35,devicePixelRatio))
   renderer.setSize(innerWidth,innerHeight,false)
 }
 resize()
@@ -212,19 +213,33 @@ function lightMedia(daylight,keyPower){
 }
 
 const amber=new T.Color(0xffdeac),neutral=new T.Color(0xfff6e8)
+const drawCity=contactCity(scene,camera,renderer)
 const stillEdges=matchMedia("(prefers-reduced-motion: reduce)")
 export function studio({home=false,progress,light,actor,centerX,centerY,lift}){
   camera.position.set(.22*Math.sin(progress*2),1.68+.21*progress,8-.21*Math.sin(progress*1.57)-.36*lift)
   camera.lookAt(0,1.56,0)
   camera.updateMatrixWorld()
+  // About also uses progress 5. Only the public home timeline owns the city.
+  const arrival=home&&!document.body.classList.contains('internal')?progress-4:0
+  const framing=T.MathUtils.smoothstep(arrival,.33,.92)
+  const portrait=camera.aspect<=1.2
+  if(framing){
+    centerX=T.MathUtils.lerp(centerX,.5,framing)
+    centerY=T.MathUtils.lerp(centerY,portrait?.272:.415,framing)
+    const target=portrait?Math.min(.33,camera.aspect*.72):.54
+    actor.visible=true
+    actor.scale.setScalar(T.MathUtils.lerp(actor.scale.y,target,framing))
+  }
   // Project the same viewport grid used by the text and media onto the bust's plane.
   anchor.set(centerX*2-1,1-centerY*2,0).unproject(camera).sub(camera.position)
   const depth=.44*lift
   anchor.multiplyScalar((depth-camera.position.z)/anchor.z).add(camera.position)
   actor.position.set(anchor.x,anchor.y-1.525*actor.scale.y,depth)
   const blend=T.MathUtils.smoothstep(light,.12,.88)
+  const assembly=stillEdges.matches?Number(arrival>.52):T.MathUtils.clamp((arrival-.32)/.64,0,1)
+  drawCity(assembly,blend,actor)
   const sky=atmosphere.uniforms
-  flecks.visible=home&&air.visible
+  flecks.visible=home&&air.visible&&assembly<.5
   flecks.material.uniforms.phase.value=stillEdges.matches?0:progress
   sky.focus.value.set(centerX,1-centerY)
   sky.aspect.value=camera.aspect

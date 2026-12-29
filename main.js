@@ -1,3 +1,5 @@
+import {direct,phoneFrames,placePhone} from './mascot.js'
+import reelPoster from './assets/instyle-poster.jpg?url'
 import reelSource from './assets/instyle-outfits.mp4?url'
 import {attachOrder} from './order.js'
 import {renderPage} from './pages.js'
@@ -14,8 +16,13 @@ const sun=theme.querySelector('.sun')
 let day=false,themeStart=null
 let progress=scrollY/innerHeight
 
-const small=matchMedia('(max-width: 900px), (max-aspect-ratio: 6/5)')
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+const small=matchMedia('(max-width: 900px), (max-aspect-ratio: 6/5), (max-height: 550px)')
+const motionQuery=matchMedia('(prefers-reduced-motion: reduce)')
+let reduced=motionQuery.matches
+motionQuery.addEventListener('change',()=>{
+  reduced=motionQuery.matches
+  if(reduced){cancelSettle();movie.pause()}
+})
 const status=$('output')
 let dismiss
 function notice(msg){
@@ -64,7 +71,18 @@ window.addEventListener('keydown',e=>{
   }
 })
 small.addEventListener('change',closeMenu)
-window.addEventListener('resize',resize)
+const stacked=matchMedia('(max-aspect-ratio:6/5)')
+const bar=$('header')
+let dockY=36, inset=0, logoScale=.44
+function frameHeader(){
+  if(!small.matches)return
+  const rect=bar.getBoundingClientRect()
+  inset=rect.top
+  dockY=inset+rect.height/2
+  logoScale=Math.min(.44,Math.max(58,rect.width-224)/$('#logo').offsetWidth)
+}
+frameHeader()
+window.addEventListener('resize',()=>{resize();frameHeader()})
 theme.onclick=()=>{
   if(themeStart!==null)return
   themeStart=performance.now()
@@ -72,9 +90,15 @@ theme.onclick=()=>{
 }
 const actor=new T.Group()
 scene.add(actor)
-let mixer,actions=[],ready=0,stage=-1
+let animateActor,ready=0,frames,aboutY
+const feet=new T.Object3D()
+feet.name='OfficeFeet'
+actor.add(feet)
+function resetFrames(){frames=aboutY=null}
+window.addEventListener('resize',resetFrames)
+document.fonts.ready.then(resetFrames)
 let loading=true
-import mascotUrl from './assets/reference/84889b45-8e6e-491a-9ffd-f855a862c98c.glb?url'
+import mascotUrl from './assets/yashil-mascot-v2.glb?url'
 const loader=new GLTFLoader()
 loader.manager=new T.LoadingManager()
 loader.manager.setURLModifier(url=>{
@@ -94,7 +118,9 @@ async function loadActor(){
     const center=bounds.getCenter(new T.Vector3())
     const pivot=new T.Group()
     pivot.scale.setScalar(scale)
-    pivot.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale)
+    // The centre of the v2 sneaker soles is at z=.05 in bind space.
+    // studio() anchors the Contacts plaza to actor.position.
+    pivot.position.set(-center.x*scale,-bounds.min.y*scale,-.05*scale)
     pivot.add(model)
     model.traverse(o=>{
       if(!o.isMesh)return
@@ -106,10 +132,7 @@ async function loadActor(){
       }
 
     })
-    mixer=new T.AnimationMixer(model)
-    const clips=[/idle|breath/i,/wave|greet/i,/thumbs|yes|nod/i]
-    const idle=animations.find(a=>clips[0].test(a.name))||animations[0]
-    actions=clips.map(re=>animations.find(a=>re.test(a.name))||idle).map(c=>c?mixer.clipAction(c):null)
+    animateActor=direct(model,animations,camera)
     actor.add(pivot)
     $('#model').textContent=''
     ready=performance.now()/1000
@@ -128,6 +151,7 @@ const clip=reel.querySelector('video')
 const toggleClip=reel.querySelector('button')
 function showPost(visible){
   if(visible&&!clip.hasAttribute('src')){
+    clip.poster=reelPoster
     clip.muted=true
     clip.preload='auto'
     clip.src=reelSource
@@ -183,7 +207,7 @@ window.addEventListener('scroll',()=>{
     }
     return
   }
-  if(!cases.length)return
+  if(!cases.length||small.matches)return
   const exact=cases.findIndex(node=>Math.abs(node.offsetTop-y)<2)
   if(exact>=0){lastStop=exact;return}
   settleTimer=setTimeout(()=>{
@@ -195,6 +219,7 @@ window.addEventListener('scroll',()=>{
     scrollTo({top:target.offsetTop,behavior:'smooth'})
   },155)
 },{passive:true})
+let lastFadeY=-1,lastPaint=-Infinity,lastY=-1
 let internal=false
 let aboutOpen=false
 let orderOpen=false
@@ -212,11 +237,15 @@ function showRoute(restore){
   body.classList.toggle('internal',internal)
   closeMenu()
 
+  lastPaint=-Infinity
+  frameHeader()
+  resetFrames()
   home.hidden=internal
   inside.hidden=!internal
   clearTimeout(settleTimer)
   inside.innerHTML=content
   washes=[...inside.querySelectorAll('.wash')]
+  if(!washes.length)body.style.removeProperty('--nav-tone')
   if(washes.length){
     const tones=washes.map(({style})=>
       'color-mix(in oklab,'+style.getPropertyValue('--c0')+','+style.getPropertyValue('--c2')+' var(--day))')
@@ -261,8 +290,19 @@ document.addEventListener('click',event=>{
   if(!internal&&!hash.startsWith('#/')){
     const section=document.getElementById(hash.slice(1))
     history.replaceState({...history.state,y:scrollY},'')
+    // Until the initial media load completes, WebKit can pin a deep-linked
+    // document to its original anchor. Replace that native anchor as well.
+    if(small.matches&&document.readyState!=='complete'&&location.hash&&location.hash!==hash){
+      location.hash=hash
+      return
+    }
     history.pushState({},'',hash)
-    section.scrollIntoView({behavior:reduced?'instant':'smooth'})
+    // WebKit can restore a pending fragment after the menu click, before paint.
+    const move=()=>{
+      if(!internal&&location.hash===hash)window.scrollTo({top:section.offsetTop,behavior:reduced?'instant':'smooth'})
+    }
+    if(small.matches&&document.readyState!=='complete')requestAnimationFrame(move)
+    else move()
     return
   }
   go(hash)
@@ -278,6 +318,13 @@ function reveal(node,alpha){
   node.style.visibility=alpha<.01?'hidden':'visible'
 }
 function tick(ms){
+  // Paint scroll and theme transitions immediately. Idle phones need fewer frames.
+  if(small.matches&&themeStart===null&&scrollY===lastY){
+    const idle=(internal&&!aboutOpen&&!orderOpen)||reduced
+    if(ms-lastPaint<(idle?80:32))return
+  }
+  lastPaint=ms
+  lastY=scrollY
   clock.update(ms)
   const dt=Math.min(.1,clock.getDelta())
   const time=ms/1000
@@ -292,9 +339,13 @@ function tick(ms){
   const track=dock+swap+ads+ai+contacts
   const shift=dock-2*swap+2*ads-2*ai+contacts
   const lift=reduced?0:Math.sin(Math.PI*dock)**2
-  const mobile=small.matches&&innerHeight>innerWidth*.65
-  const centerX=.5+(mobile?.232:.292)*shift+.024*lift-(mobile?.232*contacts:0)
-  const centerY=mobile?.465-.145*dock-.023*lift:.505+.005*dock-.078*lift
+  const mobile=stacked.matches
+  const phone=mobile&&innerWidth<=620
+  const pocket=phone&&!internal?placePhone(frames??=phoneFrames(),track):null
+  actor.visible=!phone||(internal?(aboutOpen||orderOpen):pocket.scale>.005)
+  const offset=mobile ? .296 : .292
+  const centerX=.5+offset*shift+.024*lift-(mobile?offset*contacts:0)
+  const centerY=mobile?.465-.145*dock-.023*lift+inset*.46/innerHeight:.505+.005*dock-.078*lift
   const elapsed=themeStart===null?0:Math.max(0,ms-themeStart)
   const duration=reduced?180:2100
   const cycle=smooth(elapsed,0,duration)
@@ -334,12 +385,16 @@ function tick(ms){
     body.style.setProperty('--twilight',String(1.95*ink*(1-ink)))
   }
   if(internal){
-    const fraction=orderOpen?(small.matches?.26:Math.min(.86,camera.aspect*.49)):
+    if(small.matches&&scrollY!==lastFadeY){
+      lastFadeY=scrollY
+      bar.style.setProperty('--reading',smooth(scrollY,0,32))
+    }
+    const fraction=orderOpen?(small.matches?Math.min(.24,camera.aspect*.42):Math.min(.86,camera.aspect*.49)):
       (small.matches?Math.min(.21,camera.aspect*.31):.36)
     actor.scale.setScalar(fraction)
     actor.rotation.set(0,orderOpen ? (small.matches ? -.08 : .46) : -.45,0)
     const centerY=small.matches
-      ? Math.max(.18,80/innerHeight+fraction*.32)-scrollY/innerHeight
+      ? Math.max(.15,(dockY+58)/innerHeight+fraction*.16)-scrollY/innerHeight
       : orderOpen ? .635+Math.min(.04,Math.max(0,camera.aspect-1.75)*.08) : .5
     let innerX=small.matches?.86:orderOpen?.195:.905
     let framedY=centerY
@@ -354,10 +409,10 @@ function tick(ms){
           body.style.setProperty('--scene-'+i,mix*100+'%')
         })
         actor.scale.setScalar(Math.min(.27,camera.aspect*.32))
-        const slot=small.matches?.84:.805
+        const slot=small.matches?(innerWidth>620?.79:.83):.805
         const current=cases.find(node=>node.offsetTop+slot*innerHeight>scrollY-innerHeight*.12)||cases.at(-1)
         framedY=slot+(current.offsetTop-scrollY)/innerHeight
-        innerX=.896
+        innerX=small.matches?.865:.896
       }else{
         actor.scale.setScalar(Math.min(.26,camera.aspect*.3))
         framedY=Math.max(small.matches?Math.min(.5,165/innerHeight):.33,.22)-scrollY/innerHeight
@@ -365,40 +420,45 @@ function tick(ms){
     }
     if(aboutOpen){
       // Original landing scene at progress 5, after the AI transition.
-      actor.scale.setScalar(mobile?Math.min(.66,camera.aspect*1.25)*.56:Math.min(1.12,camera.aspect*.625)*.875)
+      actor.scale.setScalar(mobile?Math.min(.43,camera.aspect*.63):Math.min(1.12,camera.aspect*.625)*.875)
       actor.rotation.set(0,reduced?0:.025*Math.sin(time*.7),0)
-      mixer?.update(reduced?0:dt)
-      studio({home:true,progress:5,light,actor,centerX:mobile?.268:.5,centerY:mobile?.32:.51,lift:0})
+      if(phone){
+        aboutY??=inside.querySelector('article').offsetTop+inside.querySelector('h1').offsetHeight*.42
+        actor.scale.setScalar(Math.min(.172,camera.aspect*.38))
+      }
+      studio({home:true,progress:5,light,actor,centerX:phone?.85:mobile?.196:.5,
+        centerY:phone?aboutY/innerHeight:mobile?.32+inset*.46/innerHeight:.51,lift:0})
     }else{
+      if(phone&&orderOpen){
+        actor.scale.setScalar(Math.min(.186,camera.aspect*.43))
+        framedY=(dockY+85-scrollY)/innerHeight
+        actor.visible=framedY>0
+      }
       studio({progress:1,light,actor,centerX:innerX,centerY:framedY,lift:0})
     }
-    logo.style.transform='translateY(calc('+(small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57))+'px - 50%)) scale('+(small.matches?.44:.36)+')'
+    animateActor?.({dt,track,route:aboutOpen?'about':orderOpen?'order':'portfolio',reduced,visible:actor.visible})
+    logo.style.transform='translateY(calc('+(small.matches?dockY:T.MathUtils.clamp(innerHeight*.06,40,57))+'px - 50%)) scale('+(small.matches?logoScale:.36)+')'
+    if(small.matches)logo.toggleAttribute('data-docked',true)
     reveal(logo,1)
     renderer.render(scene,camera)
     return
   }
   const enter=amount>.015||reduced?1:loading?0:smooth(time-ready,.18,.84)
-  const current=Math.round(progress)
-  if(mixer&&current!==stage){
-    const from=actions[stage]||actions[0],to=actions[current]||actions[0]
-    if(to&&(stage<0||to!==from)){
-      from?.fadeOut(.42)
-      to.reset().fadeIn(.42).play()
-    }
-    stage=current
-  }
-  mixer?.update(reduced?0:dt)
   actor.rotation.y=-shift*.46+.27*lift+(reduced?0:.025*Math.sin(time*.7))
   actor.rotation.z=-.095*lift
   const revealScale=reduced||amount>.01?1:.94+.06*smooth(time-ready,0,.5)
-  const scale=mobile?Math.min(.66,camera.aspect*1.25)*(1-.44*dock):
+  // Make room for the wide film while keeping portrait artwork beside the actor.
+  const portraitScale=Math.min(.45,camera.aspect*(.7-.07*(swap-ads)))
+  const scale=mobile?T.MathUtils.lerp(Math.min(.67,camera.aspect*1.36),portraitScale,dock):
     Math.min(1.12,camera.aspect*.625)*(1-.125*dock-.08*swap+.055*ads-.055*ai+.08*contacts)
-  actor.scale.setScalar(revealScale*scale)
-  studio({home:true,progress:track,light,actor,centerX,centerY,lift})
+  actor.scale.setScalar(revealScale*(pocket?.scale??scale))
+  studio({home:true,progress:track,light,actor,centerX:pocket?.x??centerX,centerY:pocket?.y??centerY,lift})
+  animateActor?.({dt,track,reduced,visible:actor.visible})
   const logoProgress=smooth(dock,0,.74)
-  const top=mobile?17:50
-  const resting=small.matches?36:T.MathUtils.clamp(innerHeight*.06,40,57)
-  logo.style.transform='translateY(calc('+(top*(1-logoProgress))+'vh + '+resting*logoProgress+'px - 50%)) scale('+(1-(mobile?.56:.64)*logoProgress)+')'
+  const top=phone?innerHeight*.26:mobile?Math.max(innerHeight*.17,dockY+55):innerHeight*.5
+  const resting=small.matches?dockY:T.MathUtils.clamp(innerHeight*.06,40,57)
+  logo.style.transform='translateY(calc('+(top*(1-logoProgress))+'px + '+resting*logoProgress+'px - 50%)) scale('+(1-(small.matches?1-logoScale:.64)*logoProgress)+')'
+  if(small.matches)logo.toggleAttribute('data-docked',logoProgress>.98)
   reveal(logo,enter)
   const introExit=smooth(dock,0,.205)
   const smmEntry=smooth(dock,.29,.61)

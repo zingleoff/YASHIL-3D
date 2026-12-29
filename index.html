@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><title>YASHIL — Motion study</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -9,7 +9,7 @@
 <canvas aria-hidden="true"></canvas>
 <header>
 <button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button>
-<nav id="navigation"><a href="#smm"><span>Services</span></a><a href="#/about"><span>About</span></a><a href="#contacts"><span>Contacts</span></a></nav>
+<nav id="navigation"><a class="phone-home" href="#intro"><span>Home</span></a><a href="#smm"><span>Services</span></a><a href="#/about"><span>About</span></a><a href="#contacts"><span>Contacts</span></a></nav>
 <div class="languages">
   <button id="lang" aria-label="Languages, English active" aria-expanded="false" aria-controls="languages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M2 12h20"/></svg>EN</button>
   <ul id="languages" hidden>
@@ -31,10 +31,10 @@
 </header>
 <a id="logo" href="#intro" aria-label="Yashil home"><img src="/assets/yashil.png" alt="YASHIL Creative Studio"></a>
 <main id="home">
-<section id="intro"><h1>Creative studio<br>for social media<br>&amp; film.</h1></section>
-<section id="smm"><figure><video muted playsinline preload="auto" src="/assets/zest-reel.webm#t=0.1" aria-label="Sample campaign artwork — Zest citrus drink"></video><video muted playsinline preload="auto" src="/assets/iris-reel.webm#t=0.1" aria-label="Iris social edit"></video></figure><article><h2>SMM</h2><p>Social strategy, content production and channel management.</p><a class="cta" href="#/portfolio/smm">View portfolio</a></article></section>
-<section id="film"><figure><video src="/assets/zest.webm" poster="/assets/cover.jpg" controls muted loop playsinline preload="auto" aria-label="Zest — silent demo film"></video></figure><article><h2>Commercial<br>Video</h2><p>From the first concept to the final cut of a commercial film.</p><a class="cta" href="#/portfolio/film">View portfolio</a></article></section>
-<section id="ads">
+<section id="intro"><h1>Creative studio<br>for social media<br>&amp; film.<a class="explore cta" href="#smm">Explore services <span aria-hidden="true">↓</span></a></h1></section>
+<section id="smm"><div class="service"><figure><video muted playsinline preload="auto" src="/assets/zest-reel.webm#t=0.1" aria-label="Sample campaign artwork — Zest citrus drink"></video><video muted playsinline preload="auto" src="/assets/iris-reel.webm#t=0.1" aria-label="Iris social edit"></video></figure><article><h2>SMM</h2><p>Social strategy, content production and channel management.</p><a class="cta" href="#/portfolio/smm">View portfolio</a></article></div></section>
+<section id="film"><div class="service"><figure><video src="/assets/zest.webm" poster="/assets/cover.jpg" controls muted loop playsinline preload="auto" aria-label="Zest — silent demo film"></video></figure><article><h2>Commercial <br>Video</h2><p>From the first concept to the final cut of a commercial film.</p><a class="cta" href="#/portfolio/film">View portfolio</a></article></div></section>
+<section id="ads"><div class="service">
   <figure class="reel-preview" inert>
     <video muted playsinline preload="none" aria-label="In Style by Lada — three outfits on a staircase"></video>
     <button type="button" aria-label="Play preview" disabled></button>
@@ -54,20 +54,18 @@
     <div class="reel-progress" aria-hidden="true"></div>
     <div class="reel-bar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10 11 3q1-1 2 0l8 7v10q0 1-1 1h-5v-6a3 3 0 0 0-6 0v6H4q-1 0-1-1Z"/></svg><svg viewBox="0 0 24 24"><path d="M8 2h8q6 0 6 6v8q0 6-6 6H8q-6 0-6-6V8q0-6 6-6ZM9 7v10l8-5Z"/></svg><svg viewBox="0 0 24 24"><path d="M2.5 4.7 21 2.5q1-.1.7 1L15 21q-.4 1-1 0l-4.1-9L2 5.7q-.8-.8.5-1ZM10 12l11-9"/></svg><svg viewBox="0 0 24 24"><path d="M18.5 10.5a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM16.3 16.3l5.2 5.2"/></svg><svg viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 19q7-10 14 0"/></svg></div>
   </figure>
-  <article><h2>Targeted<br>Ads</h2><p>Audience research, campaign planning and creative testing.</p><a class="cta" href="#/portfolio/ads">View portfolio</a></article>
-</section>
-<section id="ai">
+  <article><h2>Targeted <br>Ads</h2><p>Audience research, campaign planning and creative testing.</p><a class="cta" href="#/portfolio/ads">View portfolio</a></article>
+</div></section>
+<section id="ai"><div class="service">
   <figure><video muted playsinline preload="auto" src="/assets/iris-reel.webm#t=0.1" aria-label="Sample study of a violet iris"></video></figure>
-  <article><h2>AI<br>Services</h2><p>Visual concepts, image exploration and motion studies.</p><a class="cta" href="#/portfolio/ai">View portfolio</a></article>
-</section>
+  <article><h2>AI <br>Services</h2><p>Visual concepts, image exploration and motion studies.</p><a class="cta" href="#/portfolio/ai">View portfolio</a></article>
+</div></section>
 <section id="contacts">
   <article><h2>Contacts</h2><p>[Studio email]<br>[Phone / Telegram]<br>[Social links]</p></article>
   <div class="location" inert>
-      <iframe inert tabindex="-1" aria-hidden="true" title="Moscow Kremlin map preview" data-src="https://www.openstreetmap.org/export/embed.html?bbox=37.603%2C55.747%2C37.632%2C55.757&amp;layer=mapnik&amp;marker=55.752%2C37.6175"></iframe>
-    <a class="map-link" href="https://www.openstreetmap.org/?mlat=55.752&amp;mlon=37.6175#map=15/55.752/37.6175" target="_blank" rel="noopener" aria-label="Moscow Kremlin — location placeholder, open OpenStreetMap in a new tab">
-      <span>Kremlin · placeholder ↗</span>
-    </a>
-    <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    <!-- Keep the existing scene loader's iframe reference local and inert. -->
+    <iframe hidden inert tabindex="-1" aria-hidden="true" title="" src="about:blank"></iframe>
+    <a class="map-link" href="https://www.openstreetmap.org/#map=14/55.752/37.6175" target="_blank" rel="noopener noreferrer" aria-label="Demo location only. Open a sample Moscow map in OpenStreetMap in a new tab">Demo location · OpenStreetMap <span aria-hidden="true">↗</span></a>
   </div>
   <div class="legal" role="contentinfo"><button data-policy>Privacy policy</button><button data-policy>Personal data processing policy</button><button data-policy>Cookie policy</button></div>
 </section>
