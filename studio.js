@@ -26,7 +26,7 @@ resize()
 // The homepage alone uses the graphite palette. Internal routes retain their own background.
 const atmosphere=new T.ShaderMaterial({
   depthWrite:false,depthTest:false,
-  uniforms:{edgePhase:{value:-1},homepage:{value:1},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
+  uniforms:{homepage:{value:1},focus:{value:new T.Vector2()},daylight:{value:0},travel:{value:0},aspect:{value:1}},
   vertexShader:`
     varying vec2 coord;
     void main(){coord=uv; gl_Position=vec4(position.xy,1.,1.);}
@@ -34,12 +34,7 @@ const atmosphere=new T.ShaderMaterial({
   fragmentShader:`
     varying vec2 coord;
     uniform vec2 focus;
-    uniform float edgePhase,homepage,daylight,travel,aspect;
-    // Round dots and tapered groups of short strokes, in viewport-height units.
-    float mark(vec2 d,float halfLength,float radius,float aa){
-      d.x-=clamp(d.x,-halfLength,halfLength);
-      return 1.-smoothstep(radius-aa,radius+aa,length(d));
-    }
+    uniform float homepage,daylight,travel,aspect;
     float pool(vec2 p,vec2 origin,vec2 spread,float tilt){
       vec2 d=p-origin;
       d.x+=tilt*d.y;
@@ -73,56 +68,6 @@ const atmosphere=new T.ShaderMaterial({
         vec3 mid=mix(vec3(32.),vec3(225,226,229),daylight);
         vec3 spot=mix(vec3(64.),vec3(178,182,190),daylight);
         color=mix(mix(base,mid,clamp(haze+.52*bounce,0.,1.)),spot,clamp(bloom+.37*mist,0.,1.))/255.;
-        if(edgePhase>=0.){
-          bool left=p.x<.5;
-          float drift=sin(edgePhase*.85);
-          vec2 anchor=left?vec2(.078,.223+.022*drift):vec2(.935,.705-.032*drift);
-          vec2 d=(p-anchor)*vec2(aspect,1.);
-          float aa=.72*fwidth(d.y);
-          float weight=mix(.48,1.,smoothstep(.55,1.35,aspect));
-          float gain=mix(1.,-.74,daylight)*weight;
-          // Four asymmetric accents, well outside the central lettering.
-          bool upper=p.y>.5;
-          vec2 extra=left?(upper?vec2(.204,.788):vec2(.385,.135)):
-                          (upper?vec2(.662,.842):vec2(.838,.254));
-          vec2 q=(p-extra)*vec2(aspect,1.);
-          q.y+=.014*drift*(left?1.:-1.);
-          if(abs(q.x)<.13 && abs(q.y)<.085){
-            q=upper?mat2(.8,.6,-.6,.8)*q:mat2(.94,-.342,.342,.94)*q;
-            if(!left)q.x=-q.x;
-            float bits=mark(q,.014,.001,aa)+.82*mark(q-vec2(.036,.012),0.,.0026,aa)
-                       +.68*mark(q+vec2(.059,.021),0.,.0019,aa);
-            if(left==upper){
-              float arc=abs(length(q-vec2(-.024,.027))-.011);
-              bits+=.62*(1.-smoothstep(.0008-aa,.0008+aa,arc))*smoothstep(.021,.034,q.y);
-              bits+=.5*mark(q-vec2(.078,-.01),.006,.0009,aa);
-            }else{
-              bits+=.58*mark(q-vec2(.017,-.008),.006,.0008,aa)
-                    +.76*mark(q+vec2(.033,-.027),0.,.0024,aa);
-            }
-            color+=vec3(.31*gain*bits);
-          }
-          if(abs(d.x)<.28 && abs(d.y)<.22){
-            vec2 u=mat2(.866,-.5,.5,.866)*d;
-            float veil=pool(u,vec2(0.),vec2(.126,.057),0.);
-            color+=vec3(.059*gain*veil*(.75+.25*haze));
-            if(abs(u.x)<.15 && abs(u.y)<.09){
-              float dust=left?
-                mark(u-vec2(-.071,.024),0.,.002,aa)+
-                .65*mark(u-vec2(.052,-.026),0.,.0016,aa)+
-                .45*mark(u-vec2(.109,.041),0.,.0023,aa)+
-                .72*mark(u,.024,.00068,aa)+
-                .4*mark(u-vec2(-.048,-.013),.008,.00075,aa):
-                mark(u-vec2(.034,.009),0.,.0022,aa)+
-                .52*mark(u-vec2(-.081,-.034),0.,.0017,aa)+
-                .68*mark(u-vec2(-.098,.023),0.,.0013,aa)+
-                .56*mark(u-vec2(-.035,.009),.016,.0008,aa)+
-                .4*mark(u-vec2(.067,-.042),.009,.0007,aa);
-              float fade=1.-smoothstep(.12,.148,length(u));
-              color+=vec3(.32*gain*dust*fade*(1.-smoothstep(.05,.08,abs(u.y))));
-            }
-          }
-        }
         // The same brief sunset envelope drives the rim in linear light.
         float sunset=pow(4.*daylight*(1.-daylight),2.);
         color+=vec3(.135,.012,-.094)*sunset*(.42+.38*bloom+.2*haze);
@@ -136,6 +81,100 @@ const air=new T.Mesh(new T.PlaneGeometry(2,2),atmosphere)
 air.frustumCulled=false
 air.renderOrder=-100
 scene.add(air)
+
+// Normalized screen position (from top), signed size, angle and depth.
+// Positive sizes are strokes, negative sizes are rings, zero is a point.
+const marks=[
+  [.021,.34,0,0,.42],[.052,.294,13,-22,.68],[.098,.259,0,0,.9],
+  [.124,.194,-6,0,.48],[.152,.218,0,0,.35],[.24,.146,7,-34,.48],
+  [.313,.23,0,0,.56],[.426,.154,0,0,.32],[.604,.215,17,-34,.52],
+  [.634,.197,0,0,.84],[.72,.265,0,0,.44],[.82,.19,-4,0,.61],
+  [.94,.28,10,-55,.76],[.962,.243,0,0,.47],[.982,.48,0,0,.58],
+  [.898,.643,0,0,.62],[.929,.614,21,-24,.72],[.954,.621,0,0,.33],
+  [.837,.706,-8,0,.5],[.797,.767,0,0,.93],[.747,.783,7,-16,.46],
+  [.673,.86,0,0,.5],[.533,.91,12,-26,.46],[.383,.829,0,0,.64],
+  [.255,.76,0,0,.3],[.204,.816,18,-41,.67],[.13,.862,0,0,.87],
+  [.104,.866,6,-21,.6],[.067,.803,-4,0,.58],[.031,.654,0,0,.42]
+]
+const planes=new T.InstancedBufferGeometry()
+const unit=new T.PlaneGeometry(1,1)
+planes.setIndex(unit.index)
+planes.setAttribute('position',unit.attributes.position)
+planes.instanceCount=marks.length
+planes.setAttribute('placement',new T.InstancedBufferAttribute(new Float32Array(marks.flatMap(m=>m.slice(0,4))),4))
+planes.setAttribute('layer',new T.InstancedBufferAttribute(new Float32Array(marks.map(m=>m[4])),1))
+// Paired paths in screen space: bearing, signed travel, bend. Neighbours
+// meet on one side of the arc and fan out on the next scroll transition.
+const paths=[
+  [28,23,11],[-22,36,-9],[-22,-31,8],[66,21,-14],[66,-15,6],
+  [18,34,11],[18,-28,-14],[104,21,13],[-29,24,7],[-29,-16,9],
+  [146,37,-12],[21,-21,16],[-52,22,-7],[-52,-17,9],[80,28,8],
+  [-21,22,10],[-21,-19,-6],[135,18,8],[46,-31,16],[165,38,12],
+  [-15,30,-12],[83,-22,13],[25,32,-14],[148,30,9],[51,26,-8],
+  [-41,-38,11],[-9,-17,8],[-9,15,-9],[64,23,-14],[13,21,13]
+]
+planes.setAttribute('pathData',new T.InstancedBufferAttribute(new Float32Array(paths.flat()),3))
+const flecks=new T.Mesh(planes,new T.ShaderMaterial({
+  transparent:false,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
+  depthTest:false,depthWrite:false,
+  uniforms:{phase:{value:0},day:atmosphere.uniforms.daylight,ratio:atmosphere.uniforms.aspect},
+  vertexShader:`
+    attribute vec4 placement;
+    attribute float layer;
+    attribute vec3 pathData;
+    uniform float phase,ratio;
+    varying vec2 uvMark;
+    varying float size,opacity;
+    void main(){
+      float leg=floor(phase);
+      float delay=.19*(1.-layer);
+      float t=smoothstep(delay,.77+delay,fract(phase));
+      float pulse=4.*t*(1.-t);
+      float start=sin(leg*1.5707963);
+      float stepDir=sin((leg+1.)*1.5707963)-start;
+      float bearing=radians(pathData.x);
+      vec2 axis=vec2(cos(bearing),sin(bearing));
+      vec2 normal=vec2(-axis.y,axis.x);
+      float bend=pathData.z*cos(leg*2.15);
+      vec2 drift=axis*pathData.y*(start+stepDir*t)+normal*bend*pulse;
+      drift*=mix(.52,1.,smoothstep(.42,1.3,ratio))*(.55+.6*layer);
+
+      // Only longer strokes stretch. Their angle follows the curve tangent.
+      float ray=step(10.,placement.z)*pulse*pulse;
+      float tangent=bearing+atan(4.*bend*(1.-2.*t)/(pathData.y*stepDir));
+      float rest=radians(placement.w)+.48*(start+stepDir*t);
+      float a=mix(rest,tangent,ray);
+      size=placement.z+ray*23.;
+      float r=size<0.?-size:1.+layer;
+      vec2 extent=vec2(max(size,r)+2.,r+2.);
+      uvMark=position.xy*vec2(2.,-2.)*extent;
+
+      vec2 local=mat2(cos(a),sin(a),-sin(a),cos(a))*uvMark;
+
+      vec2 xy=placement.xy+(local+drift)*vec2(1./ratio,1.)/820.;
+      opacity=(.09+.22*layer+.045*ray)*mix(.48,1.,smoothstep(.45,1.15,ratio));
+      gl_Position=vec4(xy*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+    }`,
+  fragmentShader:`
+    uniform float day;
+    varying vec2 uvMark;
+    varying float size,opacity;
+    void main(){
+      vec2 q=uvMark;
+      q.x-=clamp(q.x,0.-max(size,0.),max(size,0.));
+      float dist=size<0.?abs(length(q)+size):length(q);
+      float aa=max(.35,.6*fwidth(dist));
+      float radius=size==0.?1.65:.69;
+      float taper=1.-.78*smoothstep(21.,43.,abs(uvMark.x));
+      float alpha=opacity*taper*(1.-smoothstep(radius-aa,radius+aa,dist));
+      gl_FragColor=vec4(vec3(1.-day),alpha*(1.-.24*day));
+    }`
+}))
+flecks.frustumCulled=false
+flecks.renderOrder=-99
+flecks.visible=false
+scene.add(flecks)
 export function showAtmosphere(visible,homepage){
   air.visible=visible
   atmosphere.uniforms.homepage.value=homepage?1:0
@@ -185,7 +224,8 @@ export function studio({home=false,progress,light,actor,centerX,centerY,lift}){
   actor.position.set(anchor.x,anchor.y-1.525*actor.scale.y,depth)
   const blend=T.MathUtils.smoothstep(light,.12,.88)
   const sky=atmosphere.uniforms
-  sky.edgePhase.value=home?(stillEdges.matches?0:progress):-1
+  flecks.visible=home&&air.visible
+  flecks.material.uniforms.phase.value=stillEdges.matches?0:progress
   sky.focus.value.set(centerX,1-centerY)
   sky.aspect.value=camera.aspect
   sky.daylight.value=blend

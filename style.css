@@ -45,7 +45,7 @@ figure{
 :is(#home,.studio-info) figure{
   box-shadow:var(--cast) clamp(14px,var(--softness),44px) -.55vmin rgb(0 0 0 / var(--shade))
 }
-:is(#home,.studio-info) figure::after{
+:is(#home,.studio-info) figure::after,#home #smm figure::before{
   content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--shine);
   background:linear-gradient(var(--bearing),
     rgb(0 0 0 / .24),transparent 43%,transparent 60%,
@@ -397,7 +397,17 @@ header{height:clamp(80px,12vh,114px)}
 #home :is(#ads,#ai) figure{aspect-ratio:9/16;width:min(23vw,37svh)}
 #home :is(#smm,#ads,#ai) video,.case .cover video{display:block;width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;pointer-events:none}
 #home #smm figure{overflow:visible;box-shadow:none}
-#home #smm figure::after{mask:linear-gradient(to right,#000 48%,transparent 48% 52%,#000 52%)}
+/* Home previews and SMM only. Clip each single preview together with its lighting. */
+#home :is(#film,#ads,#ai) figure,#home #smm video,
+.cover[href^="#/project/smm/"] > video,
+.gallery[data-smm] :is(img,video){border-radius:var(--button-radius);corner-shape:squircle}
+/* Two independent clips, one continuous lighting gradient across the pair. */
+#home #smm figure::before,#home #smm figure::after{
+  width:48%;background-size:calc(100% / .48) 100%;z-index:1;
+  border-radius:var(--button-radius);corner-shape:squircle
+}
+#home #smm figure::before{right:auto}
+#home #smm figure::after{left:auto;background-position:right}
 #home #smm video{box-shadow:var(--cast) clamp(14px,var(--softness),44px) -.55vmin rgb(0 0 0 / var(--shade))}
 .case .cover:has(video){width:min(100%,40svh);justify-self:center}
 @media(min-width:901px) and (aspect-ratio > 6/5){
@@ -438,4 +448,61 @@ header{height:clamp(80px,12vh,114px)}
  .studio-info figure{left:82%;width:26vw;top:51%}
  #home :is(#ads,#ai) figure{width:min(24vw,33svh)}
  .case .cover:has(video){width:34svh}
+}
+
+/* Targeted Ads · Reels. All dimensions follow the media width. */
+#ads .reel-preview{
+  container-type:inline-size;isolation:isolate;border-radius:var(--button-radius);
+  background:#101010;color:#fff;font-family:Arial,sans-serif
+}
+#ads .reel-preview::after{
+  opacity:1;z-index:1;
+  background:linear-gradient(#0006,transparent 19%,transparent 55%,#0009 83%,#0005)
+}
+.reel-preview :is(button,a,div){position:absolute;z-index:2}
+.reel-preview div{pointer-events:none}
+.reel-preview button{inset:0;width:100%;height:100%;touch-action:pan-y pinch-zoom}
+.reel-preview button:not(.running,:disabled)::before{
+  content:"";display:block;margin:auto;width:8cqw;height:9cqw;
+  clip-path:polygon(0 0,100% 50%,0 100%);background:#fffd
+}
+.reel-preview :is(a,button):focus-visible{outline:2px solid white;outline-offset:-3px}
+.reel-preview svg{
+  display:block;width:6.7cqw;height:6.7cqw;stroke:currentColor;fill:none;
+  stroke-linejoin:round;stroke-linecap:round;stroke-width:1.9;filter:drop-shadow(0 1px 2px #0005)
+}
+.reel-tabs,.reel-rail,.reel-credit{text-shadow:0 1px 3px #000b}
+.reel-tabs{
+  top:3.1%;left:4%;right:4%;display:flex;align-items:center;justify-content:center;
+  gap:4.7cqw;font-size:5.25cqw;font-weight:600;letter-spacing:-.03em
+}
+.reel-tabs svg{position:absolute;left:0;width:7.3cqw;height:7.3cqw}
+.reel-tabs span{opacity:.68}
+.reel-rail{
+  right:2%;bottom:22%;display:grid;justify-items:center;gap:4.8cqw;
+  width:10cqw;font:600 3.4cqw/1 Arial,sans-serif
+}
+.reel-rail span{display:grid;justify-items:center;gap:1.15cqw}
+.reel-rail svg{width:7.2cqw;height:7.2cqw}
+.reel-credit{
+  left:3.8%;bottom:12.4%;width:81%;display:grid;gap:1.65cqw;
+  font-size:3.95cqw;line-height:1.2;letter-spacing:-.015em
+}
+.reel-credit b{display:flex;gap:2.4cqw;align-items:center;font-size:4.4cqw}
+#ads .reel-credit img{width:9cqw;height:9cqw;border-radius:50%;border:1px solid #fff9}
+.reel-credit small{font-size:3.6cqw;font-weight:500}
+.reel-progress{
+  bottom:10%;width:100%;height:max(1px,.55cqw);
+  background:linear-gradient(90deg,white var(--played,0%),#fff5 var(--played,0%))
+}
+.reel-bar{
+  bottom:1.5%;width:94%;height:7.4%;border:1px solid #ffffff20;border-radius:8cqw;
+  display:flex;align-items:center;justify-content:space-around;
+  background:#111b;backdrop-filter:blur(9px)
+}
+.reel-bar svg:nth-child(2){fill:white;fill-rule:evenodd;stroke:none}
+@container (width < 200px){
+  .reel-credit{font-size:4.65cqw}
+  .reel-credit b,.reel-credit small{font-size:4.9cqw}
+  .reel-rail{font-size:4.5cqw}
 }

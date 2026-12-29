@@ -64,7 +64,7 @@ function project(id,service,slug){
   return backdrop(slug)+`
     <h1>${item.name}</h1><small>Demo project · ${service.format}</small>
     <p class="description">${item.description}</p>
-    <div class="gallery">${blocks.map(renderBlock).join('')}</div>`
+    <div class="gallery"${id==='smm'?' data-smm':''}>${blocks.map(renderBlock).join('')}</div>`
 }
 function renderBlock(block){
   if(block.text)return `<p>${block.text}</p>`

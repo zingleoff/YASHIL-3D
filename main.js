@@ -1,3 +1,4 @@
+import reelSource from './assets/instyle-outfits.mp4?url'
 import {attachOrder} from './order.js'
 import {renderPage} from './pages.js'
 import * as T from 'three'
@@ -122,6 +123,32 @@ const articles=[...document.querySelectorAll('#home h1,#home article')]
 const mapFrame=$('#contacts iframe')
 const contactLinks=[...document.querySelectorAll('#contacts>div')]
 const media=document.querySelectorAll('#home figure')
+const reel=$('#ads .reel-preview')
+const clip=reel.querySelector('video')
+const toggleClip=reel.querySelector('button')
+function showPost(visible){
+  if(visible&&!clip.hasAttribute('src')){
+    clip.muted=true
+    clip.preload='auto'
+    clip.src=reelSource
+  }else if(!visible&&!clip.paused)clip.pause()
+}
+clip.onloadeddata=()=>{toggleClip.disabled=false}
+clip.onerror=()=>{toggleClip.disabled=true}
+toggleClip.onclick=async()=>{
+  if(!clip.paused)return clip.pause()
+  try{await clip.play()}catch(error){
+    if(error.name!=='AbortError')toggleClip.setAttribute('aria-label','Retry video playback')
+  }
+}
+clip.onplay=clip.onpause=()=>{
+  toggleClip.setAttribute('aria-label',clip.paused?'Play preview':'Pause preview')
+  toggleClip.classList.toggle('running',!clip.paused)
+}
+clip.ontimeupdate=()=>{
+  reel.style.setProperty('--played',(clip.currentTime/clip.duration||0)*100+'%')
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clip.pause()})
 const movie=$('#film video')
 let filmVisible=false
 const logo=$('#logo')
@@ -211,6 +238,7 @@ function showRoute(restore){
     target??=section.offsetTop
     progress=target/home.firstElementChild.offsetHeight
   }else{
+    showPost(false)
     movie.pause()
     filmVisible=false
     inside.focus({preventScroll:true})
@@ -408,6 +436,7 @@ function tick(ms){
         'deg) rotateX('+(-15*distance)+'deg) rotateZ('+(6*distance)+'deg)'
     }
   })
+  showPost(portions[2]>.55)
   if(filmVisible!==(video>.65)){
     filmVisible=video>.65
     if(filmVisible&&!reduced)movie.play().catch(()=>{})
