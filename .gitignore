@@ -1,0 +1,22 @@
+# Dependencies, generated output, local logs
+node_modules/
+dist/
+*.log
+.vite/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+# Credentials and private input never belong in the public project
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+assets/reference/*
+!assets/reference/84889b45-8e6e-491a-9ffd-f855a862c98c.glb
+assets/RobotExpressive.glb
+*.zip
+work/
+outputs/
+_private/

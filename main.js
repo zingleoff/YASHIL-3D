@@ -1,0 +1,361 @@
+import {attachOrder} from './order.js'
+import {renderPage} from './pages.js'
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {scene,camera,renderer,resize,studio,showAtmosphere} from './studio.js'
+
+
+const $=s=>document.querySelector(s)
+const body=document.body
+const theme=$('#theme')
+const moon=theme.querySelector('.moon')
+const sun=theme.querySelector('.sun')
+const proofing=['cool','graphite'].includes(new URLSearchParams(location.search).get('proof'))
+body.classList.toggle('proof',proofing)
+let day=false,themeStart=null
+let progress=scrollY/innerHeight
+let prior=scrollY,manualAt=-1
+const small=matchMedia('(max-width: 900px), (max-aspect-ratio: 6/5)')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+const status=$('output')
+let dismiss
+function notice(msg){
+  status.textContent=msg
+  clearTimeout(dismiss)
+  dismiss=setTimeout(()=>status.textContent='',2600)
+}
+$('#lang').onclick=()=>notice('Preview in English · RU and TM pending')
+document.addEventListener('click',event=>{
+  const policy=event.target.closest('[data-policy]')
+  if(policy)notice(policy.textContent+' · document pending')
+})
+function fold(value){
+  body.classList.toggle('compact',value)
+  if(!small.matches)$('#menu').setAttribute('aria-expanded',String(!value))
+}
+function closeMenu(){
+  body.classList.remove('open')
+  $('#menu').setAttribute('aria-expanded','false')
+}
+$('#menu').onclick=()=>{
+  if(small.matches){
+    $('#menu').setAttribute('aria-expanded',String(body.classList.toggle('open')))
+  }else{
+    fold(false)
+    manualAt=scrollY
+  }
+}
+$('#navigation').addEventListener('click',closeMenu)
+window.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()})
+if(small.matches)closeMenu()
+small.addEventListener('change',closeMenu)
+window.addEventListener('resize',resize)
+window.addEventListener('scroll',()=>{
+  if(scrollY<prior||scrollY<innerHeight*.45){fold(false);manualAt=-1}
+  else if(scrollY>prior&&scrollY-manualAt>90)fold(true)
+  prior=scrollY
+},{passive:true})
+theme.onclick=()=>{
+  if(themeStart!==null)return
+  themeStart=performance.now()
+  theme.setAttribute('aria-busy','true')
+}
+const actor=new T.Group()
+scene.add(actor)
+let mixer,actions=[],ready=0,stage=-1
+let loading=true
+import mascotUrl from './assets/reference/84889b45-8e6e-491a-9ffd-f855a862c98c.glb?url'
+const loader=new GLTFLoader()
+loader.manager=new T.LoadingManager()
+loader.manager.setURLModifier(url=>{
+  if(/^(blob:|data:)/.test(url))return url
+  const path=new URL(url,location.href)
+  const assetRoot=new URL(import.meta.env.BASE_URL+'assets/',location.origin).pathname
+  if(path.origin!==location.origin||!path.pathname.startsWith(assetRoot))throw Error('Local assets only')
+  return url
+})
+async function loadActor(){
+  try{
+    const {scene:model,animations}=await loader.loadAsync(mascotUrl)
+    const bounds=new T.Box3().setFromObject(model,true)
+    const size=bounds.getSize(new T.Vector3())
+    if(!Number.isFinite(size.y)||size.y<.001||size.x>size.y*2)throw Error('Invalid dimensions')
+    const scale=3.05/size.y
+    const center=bounds.getCenter(new T.Vector3())
+    const pivot=new T.Group()
+    pivot.scale.setScalar(scale)
+    pivot.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale)
+    pivot.add(model)
+    model.traverse(o=>{
+      if(!o.isMesh)return
+      o.castShadow=o.receiveShadow=true
+      // Invalid exported tangents break normal mapping. Fall back to shader derivatives.
+      const tangent=o.geometry.getAttribute('tangent')
+      if(tangent&&(tangent.itemSize!==4||!tangent.array.every(Number.isFinite))){
+        o.geometry.deleteAttribute('tangent')
+      }
+
+    })
+    mixer=new T.AnimationMixer(model)
+    const clips=[/idle|breath/i,/wave|greet/i,/thumbs|yes|nod/i]
+    const idle=animations.find(a=>clips[0].test(a.name))||animations[0]
+    actions=clips.map(re=>animations.find(a=>re.test(a.name))||idle).map(c=>c?mixer.clipAction(c):null)
+    actor.add(pivot)
+    $('#model').textContent=''
+    ready=performance.now()/1000
+    return
+  }catch{notice('Could not load local GLB')}
+  $('#model').textContent='Check GLB'
+}
+loadActor().finally(()=>{loading=false})
+const smooth=T.MathUtils.smoothstep
+const articles=[...document.querySelectorAll('#home h1,#home article')]
+const contactLinks=[...document.querySelectorAll('#contacts>div')]
+const media=document.querySelectorAll('#home figure')
+const movie=$('#film video')
+let filmVisible=false
+const logo=$('#logo')
+const home=$('#home')
+const inside=$('#inside')
+let washes=[],cases=[]
+let settleTimer,lastStop=0
+// Let touch, keyboard and wheel scroll natively. Settle only after input pauses.
+window.addEventListener('scroll',()=>{
+  clearTimeout(settleTimer)
+  if(!cases.length||reduced)return
+  const y=scrollY
+  const exact=cases.findIndex(node=>Math.abs(node.offsetTop-y)<2)
+  if(exact>=0){lastStop=exact;return}
+  settleTimer=setTimeout(()=>{
+    const origin=cases[lastStop]
+    if(!origin||cases.some(node=>node.offsetHeight>innerHeight+3))return
+    const dy=scrollY-origin.offsetTop
+    const step=Math.abs(dy)>Math.min(70,innerHeight*.1)?Math.sign(dy):0
+    const target=cases[lastStop+step]||origin
+    scrollTo({top:target.offsetTop,behavior:'smooth'})
+  },155)
+},{passive:true})
+let internal=false
+let orderOpen=false
+let previousPortfolio=''
+history.scrollRestoration='manual'
+function showRoute(restore){
+  const hash=location.hash
+  const content=renderPage(hash)
+  internal=!!content
+  orderOpen=hash==='#/order'
+  body.classList.toggle('ordering',orderOpen)
+  $('#order').hidden=orderOpen
+  body.classList.toggle('internal',internal)
+  closeMenu()
+  fold(false)
+  manualAt=-1
+  home.hidden=internal
+  inside.hidden=!internal
+  clearTimeout(settleTimer)
+  inside.innerHTML=content
+  washes=[...inside.querySelectorAll('.wash')]
+  cases=[...inside.querySelectorAll('.case')]
+  body.classList.toggle('showcase',!!washes.length)
+  body.classList.toggle('portfolio',!!cases.length)
+  lastStop=0
+  showAtmosphere(!washes.length)
+  if(orderOpen){
+    attachOrder(inside.querySelector('form'))
+    $('#back').onclick=()=>history.state?.fromSite?history.back():go('#intro')
+  }
+  document.title=internal?'YASHIL — '+inside.querySelector('h1').textContent:'YASHIL — Creative studio'
+  let target=restore
+  if(!internal){
+    const section=[...home.children].find(n=>'#'+n.id===hash)||home.firstElementChild
+    target??=section.offsetTop
+    progress=target/innerHeight
+  }else{
+    movie.pause()
+    filmVisible=false
+    inside.focus({preventScroll:true})
+  }
+  scrollTo({top:target??0,behavior:'instant'})
+  const stop=cases.findIndex(node=>Math.abs(node.offsetTop-scrollY)<2)
+  if(stop>=0)lastStop=stop
+  prior=scrollY
+}
+function go(hash){
+  const listY=location.hash.startsWith('#/portfolio/')?scrollY:history.state?.listY
+  history.replaceState({...history.state,y:scrollY},'')
+  if(location.hash.startsWith('#/portfolio/'))previousPortfolio=location.hash
+  const returning=location.hash.startsWith('#/project/')&&hash===previousPortfolio
+  history.pushState({listY,fromSite:true},'',hash)
+  showRoute(returning?listY:undefined)
+}
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[href^="#"]')
+  if(!link||event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+  event.preventDefault()
+  const hash=link.hash
+  if(!internal&&!hash.startsWith('#/')){
+    const section=document.getElementById(hash.slice(1))
+    history.replaceState({...history.state,y:scrollY},'')
+    history.pushState({},'',hash)
+    section.scrollIntoView({behavior:reduced?'instant':'smooth'})
+    return
+  }
+  go(hash)
+})
+window.addEventListener('popstate',()=>showRoute(history.state?.y))
+showRoute()
+
+const clock=new T.Timer()
+clock.connect(document)
+function reveal(node,alpha){
+  node.style.opacity=alpha
+  node.inert=alpha<.5
+  node.style.visibility=alpha<.01?'hidden':'visible'
+}
+function tick(ms){
+  clock.update(ms)
+  const dt=Math.min(.1,clock.getDelta())
+  const time=ms/1000
+  const amount=T.MathUtils.clamp(scrollY/innerHeight,0,6)
+  // Native input is always authoritative. Two short holds let each layout settle.
+  progress=reduced?amount:T.MathUtils.damp(progress,amount,13,dt)
+  const dock=smooth(progress,.015,.9)
+  const swap=smooth(progress,1.1,1.97)
+  const ads=smooth(progress,2.1,2.94)
+  const ai=smooth(progress,3.1,3.94)
+  const about=smooth(progress,4.1,4.95)
+  const contacts=smooth(progress,5.08,5.92)
+  const track=dock+swap+ads+ai+about+contacts
+  const shift=dock-2*swap+2*ads-2*ai+about
+  const lift=reduced?0:Math.sin(Math.PI*dock)**2
+  const mobile=small.matches&&innerHeight>innerWidth*.65
+  const centerX=.5+(mobile?.232:.292)*shift+.024*lift-(mobile?.232*(about-contacts):0)
+  const centerY=mobile?.465-.145*dock-.023*lift:.505+.005*dock-.078*lift
+  const elapsed=themeStart===null?0:Math.max(0,ms-themeStart)
+  const duration=reduced?180:2100
+  const cycle=smooth(elapsed,0,duration)
+  const light=day?1-cycle:cycle
+  if(cycle===1){
+    day=!day
+    themeStart=null
+    theme.removeAttribute('aria-busy')
+    theme.setAttribute('aria-label',day?'Switch to night':'Switch to daylight')
+  }
+  if(elapsed>0||cycle===1){
+    const icon=smooth(light,.15,.85)
+    moon.style.opacity=1-icon
+    sun.style.opacity=icon
+    if(!reduced){
+      moon.style.transform='rotate('+(-32*icon)+'deg) scale('+(1-.24*icon)+')'
+      sun.style.transform='rotate('+((icon-1)*32)+'deg) scale('+(.76+.24*icon)+')'
+    }
+    const ink=smooth(light,.23,.74)
+    body.style.setProperty('--day',ink*100+'%')
+    if(proofing||washes.length){
+      const edge=smooth(light,.31,.45)*(1-smooth(light,.55,.69))
+      body.style.setProperty('--sweep',(-5+110*smooth(light,.43,.54))+'%')
+      body.style.setProperty('--edge',edge+'px')
+      body.style.setProperty('--outline',light<.49?'#000':'#fff')
+    }
+    body.style.setProperty('--surface',light>.49?'#fafafa':'#151515')
+    body.style.setProperty('--twilight',String(1.95*ink*(1-ink)))
+  }
+  if(internal){
+    const fraction=orderOpen?(small.matches?.26:Math.min(.86,camera.aspect*.49)):
+      (small.matches?Math.min(.21,camera.aspect*.31):.36)
+    actor.scale.setScalar(fraction)
+    actor.rotation.set(0,-.45,0)
+    const centerY=small.matches
+      ? Math.max(.18,80/innerHeight+fraction*.32)-scrollY/innerHeight
+      : orderOpen ? .6+Math.min(.06,Math.max(0,camera.aspect-1.75)*.1) : .5
+    let innerX=small.matches?.86:orderOpen?.17:.905
+    let framedY=centerY
+    if(washes.length){
+      body.classList.toggle('paper-ink',light>.49)
+      if(cases.length){
+        // Crossfade the full viewport behind the content, independent of wheel speed.
+        washes.forEach((wash,i)=>{
+          if(i)wash.style.opacity=smooth(scrollY,cases[i-1].offsetTop+cases[i-1].offsetHeight*.18,cases[i].offsetTop-cases[i-1].offsetHeight*.18)
+        })
+        actor.scale.setScalar(Math.min(.27,camera.aspect*.32))
+        const slot=small.matches?.84:.805
+        const current=cases.find(node=>node.offsetTop+slot*innerHeight>scrollY-innerHeight*.12)||cases.at(-1)
+        framedY=slot+(current.offsetTop-scrollY)/innerHeight
+        innerX=.896
+      }else{
+        actor.scale.setScalar(Math.min(.26,camera.aspect*.3))
+        framedY=Math.max(small.matches?Math.min(.5,165/innerHeight):.33,.22)-scrollY/innerHeight
+      }
+    }
+    studio({progress:1,light,actor,centerX:innerX,centerY:framedY,lift:0})
+    logo.style.transform='translateY(calc('+(small.matches?32:innerHeight*.06)+'px - 50%)) scale('+(small.matches?.44:.36)+')'
+    reveal(logo,1)
+    renderer.render(scene,camera)
+    return
+  }
+  const enter=amount>.015||reduced?1:loading?0:smooth(time-ready,.18,.84)
+  const current=Math.round(progress)
+  if(mixer&&current!==stage){
+    const from=actions[stage],to=actions[current]
+    if(to&&to!==from){
+      from?.fadeOut(.42)
+      to.reset().fadeIn(.42).play()
+    }
+    stage=current
+  }
+  mixer?.update(reduced?0:dt)
+  actor.rotation.y=-shift*.46+.27*lift+(reduced?0:.025*Math.sin(time*.7))
+  actor.rotation.z=-.095*lift
+  const revealScale=reduced||amount>.01?1:.94+.06*smooth(time-ready,0,.5)
+  const scale=mobile?Math.min(.66,camera.aspect*1.25)*(1-.44*dock):
+    Math.min(1.12,camera.aspect*.625)*(1-.125*dock-.08*swap+.055*ads-.055*ai+.08*about)
+  actor.scale.setScalar(revealScale*scale)
+  studio({progress:track,light,actor,centerX,centerY,lift})
+  const logoProgress=smooth(dock,0,.74)
+  const top=mobile?17:50
+  const resting=small.matches?32:innerHeight*.06
+  logo.style.transform='translateY(calc('+(top*(1-logoProgress))+'vh + '+resting*logoProgress+'px - 50%)) scale('+(1-(mobile?.56:.64)*logoProgress)+')'
+  reveal(logo,enter)
+  const introExit=smooth(dock,0,.205)
+  const smmEntry=smooth(dock,.29,.61)
+  const smmExit=smooth(swap,.08,.51)
+  const filmEntry=smooth(swap,.49,.93)
+  const arrive=t=>smooth(t,.46,.88)
+  const leave=t=>1-smooth(t,.06,.47)
+  const alphas=[enter*(1-introExit),smmEntry*(1-smmExit),filmEntry*leave(ads),
+    arrive(ads)*leave(ai),arrive(ai)*leave(about),arrive(about)*leave(contacts),arrive(contacts)]
+  const transforms=[introExit*2.7,-(1-smmEntry)*5-smmExit*3,(1-filmEntry)*3,
+    -4*(1-ads),4*(1-ai),-4*(1-about),-3*(1-contacts)]
+  contactLinks.forEach(link=>reveal(link,alphas[6]))
+  articles.forEach((node,i)=>{
+    reveal(node,alphas[i])
+    node.style.translate=reduced?'none':transforms[i]+'vw '+(i===1?6*(1-smmEntry):0)+'vh'
+  })
+  // The poster swings forward from below the logo as the mascot rises.
+  const poster=smooth(dock,.29,.97)*(1-smooth(swap,0,.34))
+  const video=smooth(swap,.72,1)*(1-smooth(ads,0,.26))
+  const portions=[poster,video,smooth(ads,.68,1)*(1-smooth(ai,0,.28)),
+    smooth(ai,.72,1)*(1-smooth(about,.05,.38)),arrive(about)*leave(contacts)]
+  media.forEach((slot,i)=>{
+    const portion=portions[i]
+    reveal(slot,smooth(portion,0,.55))
+    const distance=reduced?0:(1-portion)*(mobile?.48:1)
+    if(i===0||i===2||i===4){
+      slot.style.transform='perspective(1000px) translate3d('+(-10*distance)+'vw,'+
+        (18*distance)+'vh,'+(-310*distance)+'px) rotateX('+(37*distance)+
+        'deg) rotateY('+(-17*distance)+'deg) rotateZ('+(-9*distance)+'deg)'
+    }else{
+      // The film descends from the far side of the camera as the mascot moves left.
+      slot.style.transform='perspective(1150px) translate3d('+(10*distance)+'vw,'+
+        (-17*distance)+'vh,'+(-490*distance)+'px) rotateY('+(36*distance)+
+        'deg) rotateX('+(-15*distance)+'deg) rotateZ('+(6*distance)+'deg)'
+    }
+  })
+  if(filmVisible!==(video>.65)){
+    filmVisible=video>.65
+    if(filmVisible&&!reduced)movie.play().catch(()=>{})
+    else movie.pause()
+  }
+  renderer.render(scene,camera)
+}
+renderer.setAnimationLoop(tick)
